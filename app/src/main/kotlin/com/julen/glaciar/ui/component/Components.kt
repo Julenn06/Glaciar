@@ -42,6 +42,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -318,9 +319,9 @@ fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, 
     )
 }
 
-/** Curva de temperatura con lo medido en esta sesión. No interpola huecos ni inventa el principio. */
+/** Curva con lo medido en esta sesión. No interpola huecos ni inventa el principio. */
 @Composable
-fun TemperatureChart(samples: List<Float>, description: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, target: Float? = null) {
+fun LiveChart(samples: List<Float>, description: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, target: Float? = null) {
     val guide = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
     val path = remember { Path() }
     Canvas(modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = description }) {
@@ -343,4 +344,32 @@ fun ResultLine(text: String?, modifier: Modifier = Modifier) {
     AnimatedVisibility(text != null, modifier) {
         Text(text.orEmpty(), Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     }
+}
+
+@Composable
+fun Toggle(title: String, text: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled, Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Hint(text)
+        }
+        Switch(checked, null, enabled = enabled)
+    }
+}
+
+/** «45 min» o «3 h 20 min». */
+@Composable
+fun duration(ms: Long): String {
+    val minutes = ms / 60_000
+    return if (minutes < 60) stringResource(R.string.minutes, minutes.toInt()) else stringResource(R.string.hours_minutes, (minutes / 60).toInt(), (minutes % 60).toInt())
+}
+
+/** Dato suelto con su nombre. Null se enseña como «—»: el móvil no lo da. */
+@Composable
+fun Fact(label: String, value: String?, modifier: Modifier = Modifier) = Column(modifier) {
+    Hint(label)
+    Text(value ?: "—", style = MaterialTheme.typography.titleMedium.tabular, maxLines = 1)
 }

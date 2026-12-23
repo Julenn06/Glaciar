@@ -162,6 +162,7 @@ class AppsRepository(
     private fun appInfo(pkg: String) = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
     private fun isInstalled(pkg: String) = appInfo(pkg) != null
     private fun isEnabled(pkg: String) = appInfo(pkg)?.enabled == true
+    suspend fun isBackgroundRestricted(pkg: String): Boolean = withContext(io) { restrictedNow(pkg) }
     private fun restrictedNow(pkg: String) = appInfo(pkg)?.let(::isRestricted) == true
 
     private companion object {

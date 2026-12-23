@@ -61,8 +61,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class AppAction { UNINSTALL, DISABLE, ENABLE, RESTRICT, ALLOW }
-
 data class AppsState(
     val loading: Boolean = true,
     val unused: List<AppInfo> = emptyList(),
@@ -72,8 +70,7 @@ data class AppsState(
     val days: Int = 30,
     val selected: Set<String> = emptySet(),
     val busy: Boolean = false,
-    /** Resultado de la última acción: etiqueta y si el sistema confirmó el cambio. */
-    val last: Triple<String, AppAction, OpResult>? = null,
+    val last: AppOutcome? = null,
     val batch: Pair<Int, Int>? = null,
 )
 
@@ -99,18 +96,9 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
     fun setDays(days: Int) = viewModelScope.launch { container.preferences.setUnusedDays(days); reload() }
     fun toggle(pkg: String) = state.update { it.copy(selected = if (pkg in it.selected) it.selected - pkg else it.selected + pkg) }
 
-    fun act(app: AppInfo, action: AppAction) {
-        if (state.value.busy) return
-        state.update { it.copy(busy = true, last = null, batch = null) }
-        container.scope.launch {
-            try {
-                val result = perform(app, action)
-                state.update { it.copy(last = Triple(app.label, action, result)) }
-            } finally {
-                state.update { it.copy(busy = false) }
-            }
-            reload()
-        }
+    fun onDone(outcome: AppOutcome) {
+        state.update { it.copy(last = outcome, batch = null) }
+        refresh()
     }
 
     /** Evalúa cada app por separado: un fallo no detiene el resto y se informa de cuántas se fueron de verdad. */
@@ -120,7 +108,7 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
         state.update { it.copy(busy = true, last = null, batch = null) }
         container.scope.launch {
             try {
-                val done = targets.count { perform(it, AppAction.UNINSTALL).ok }
+                val done = targets.count { container.apps.uninstall(it).ok }
                 state.update { it.copy(selected = emptySet(), batch = done to targets.size) }
             } finally {
                 state.update { it.copy(busy = false) }
@@ -128,17 +116,8 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
             reload()
         }
     }
-
-    private suspend fun perform(app: AppInfo, action: AppAction): OpResult = when (action) {
-        AppAction.UNINSTALL -> container.apps.uninstall(app)
-        AppAction.DISABLE -> container.apps.disable(app)
-        AppAction.ENABLE -> container.apps.enable(app)
-        AppAction.RESTRICT -> container.apps.restrict(app)
-        AppAction.ALLOW -> container.apps.allowBackground(app)
-    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppsScreen(container: AppContainer) {
     val vm = viewModel { AppsViewModel(container) }
@@ -146,7 +125,7 @@ fun AppsScreen(container: AppContainer) {
     val access = rememberAccess(container)
     var section by rememberSaveable { mutableIntStateOf(0) }
     var open by remember { mutableStateOf<AppInfo?>(null) }
-    var confirm by remember { mutableStateOf<Pair<AppInfo?, AppAction>?>(null) }
+    var confirm by remember { mutableStateOf(false) }
     WhenVisible(access) { vm.refresh() }
 
     LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -168,7 +147,7 @@ fun AppsScreen(container: AppContainer) {
                         Segments(listOf("30", "60", "90", "180").map { stringResource(R.string.days_short, it) }, listOf(30, 60, 90, 180).indexOf(state.days).coerceAtLeast(0), { vm.setDays(listOf(30, 60, 90, 180)[it]) })
                         if (chosen.isNotEmpty() || state.busy) {
                             Spacer(Modifier.height(14.dp))
-                            GlassButton(pluralStringResource(R.plurals.apps_uninstall_n, chosen.size, chosen.size), { confirm = null to AppAction.UNINSTALL }, busy = state.busy)
+                            GlassButton(pluralStringResource(R.plurals.apps_uninstall_n, chosen.size, chosen.size), { confirm = true }, busy = state.busy)
                         }
                     }
                     1 -> { RollingBytes(state.heavy.sumOf { it.totalBytes ?: 0 }, MaterialTheme.typography.displaySmall); Hint(stringResource(R.string.apps_heavy_text)) }
@@ -188,67 +167,19 @@ fun AppsScreen(container: AppContainer) {
         }
     }
 
-    open?.let { app ->
-        ModalBottomSheet({ open = null }, shape = RoundedRectangle(36.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            AppSheet(app, container, state.roles) { action -> open = null; if (action == AppAction.UNINSTALL || action == AppAction.DISABLE) confirm = app to action else vm.act(app, action) }
-        }
-    }
-    confirm?.let { (app, action) ->
+    AppSheetHost(container, open, { open = null }, vm::onDone)
+    if (confirm) {
         val batch = state.unused.count { it.packageName in state.selected }
-        val title = app?.label ?: pluralStringResource(R.plurals.apps_uninstall_n, batch, batch)
         Confirm(
-            title, stringResource(if (action == AppAction.DISABLE) R.string.confirm_disable else R.string.confirm_uninstall),
-            stringResource(if (action == AppAction.DISABLE) R.string.action_disable else R.string.action_uninstall),
-            onConfirm = { if (app != null) vm.act(app, action) else vm.uninstallSelected() }, onDismiss = { confirm = null }, danger = action == AppAction.UNINSTALL,
+            pluralStringResource(R.plurals.apps_uninstall_n, batch, batch), stringResource(R.string.confirm_uninstall), stringResource(R.string.action_uninstall),
+            onConfirm = vm::uninstallSelected, onDismiss = { confirm = false }, danger = true,
         )
     }
 }
 
 @Composable
-private fun resultText(state: AppsState): String? {
-    state.batch?.let { (done, all) -> return stringResource(R.string.batch_result, done, all) }
-    val (label, action, result) = state.last ?: return null
-    if (!result.ok) return if (result.detail == "protected") stringResource(R.string.app_protected, label) else stringResource(R.string.app_failed, label)
-    return stringResource(
-        when (action) {
-            AppAction.UNINSTALL -> R.string.app_uninstalled
-            AppAction.DISABLE -> R.string.app_disabled
-            AppAction.ENABLE -> R.string.app_enabled
-            AppAction.RESTRICT -> R.string.app_restricted
-            AppAction.ALLOW -> R.string.app_allowed
-        }, label,
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AppSheet(app: AppInfo, container: AppContainer, roles: ActiveRoles, onAction: (AppAction) -> Unit) {
-    val context = LocalContext.current
-    Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            AppIcon(app.packageName, container.apps, 56.dp)
-            Column {
-                Text(app.label, style = MaterialTheme.typography.titleLarge)
-                Hint(app.packageName)
-            }
-        }
-        val app1 = app.appBytes; val data = app.dataBytes; val cache = app.cacheBytes
-        if (app1 != null && data != null && cache != null) Hint(stringResource(R.string.app_sizes, bytes(app1), bytes((data - cache).coerceAtLeast(0)), bytes(cache)))
-        app.lastUsed?.let { Hint(if (it > 0) stringResource(R.string.used_ago, ago(it)) else stringResource(R.string.never_opened)) }
-        if (app.packageName in roles.packages) { Hint(stringResource(R.string.app_role)) }
-        val free = app.packageName !in roles.packages && !ProtectedPackages.isProtected(app.packageName)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (free && !app.isSystem) SoftButton(stringResource(R.string.action_uninstall), { onAction(AppAction.UNINSTALL) }, danger = true)
-            if (!app.isEnabled) SoftButton(stringResource(R.string.action_enable), { onAction(AppAction.ENABLE) })
-            else if (free) SoftButton(stringResource(R.string.action_disable), { onAction(AppAction.DISABLE) })
-            if (app.backgroundRestricted) SoftButton(stringResource(R.string.action_allow), { onAction(AppAction.ALLOW) })
-            else if (free) SoftButton(stringResource(R.string.action_restrict), { onAction(AppAction.RESTRICT) })
-            context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { launch: Intent -> SoftButton(stringResource(R.string.action_open), { context.open(launch) }) }
-            SoftButton(stringResource(R.string.action_info), { context.openAppInfo(app.packageName) })
-        }
-        Hint(stringResource(R.string.restrict_note))
-    }
-}
+private fun resultText(state: AppsState): String? =
+    state.batch?.let { (done, all) -> stringResource(R.string.batch_result, done, all) } ?: outcomeText(state.last)
 
 private val ExtraKind.text get() = when (this) {
     ExtraKind.ADS -> R.string.extra_ads

@@ -10,16 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -61,6 +57,7 @@ import com.julen.glaciar.ui.component.LocalScreenPadding
 import com.julen.glaciar.ui.component.SectionTitle
 import com.julen.glaciar.ui.component.Segments
 import com.julen.glaciar.ui.component.SoftButton
+import com.julen.glaciar.ui.component.Toggle
 import com.julen.glaciar.ui.component.ago
 import com.julen.glaciar.ui.component.bytes
 import com.julen.glaciar.ui.glass.Panel
@@ -167,20 +164,6 @@ private fun ReleaseNotes(release: Release) {
 }
 
 @Composable
-private fun Toggle(title: String, text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Hint(text)
-        }
-        Switch(checked, null)
-    }
-}
-
-@Composable
 fun HistoryScreen(container: AppContainer, onBack: () -> Unit) {
     val entries by remember { container.dao.history() }.collectAsStateWithLifecycle(null)
     val scope = rememberCoroutineScope()
@@ -212,6 +195,8 @@ private fun entryText(e: HistoryEntry): String {
         HistoryKind.DISABLE -> stringResource(R.string.app_disabled, label)
         HistoryKind.ENABLE -> stringResource(R.string.app_enabled, label)
         HistoryKind.RESTRICT -> stringResource(R.string.app_restricted, label)
+        HistoryKind.DOZE -> stringResource(R.string.doze_off_done, label)
+        HistoryKind.AUTOSTART -> stringResource(R.string.autostart_off_done, label)
         HistoryKind.SKIPPED -> stringResource(R.string.history_skipped)
         null -> label
     }

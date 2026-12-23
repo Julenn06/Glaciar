@@ -2,6 +2,8 @@ package com.julen.glaciar.core.shizuku
 
 import android.os.Bundle
 import android.os.Process
+import com.julen.glaciar.domain.AutostartParser
+import com.julen.glaciar.domain.BatteryStatsParser
 import com.julen.glaciar.domain.DexoptParser
 import com.julen.glaciar.domain.PackageNames
 import com.julen.glaciar.domain.ProtectedPackages
@@ -27,6 +29,12 @@ object Op {
     const val GRANT_USAGE_ACCESS = 9
     const val GRANT_ALL_FILES = 10
 
+    /** Quitar o devolver el permiso de saltarse el ahorro de batería. */
+    const val DOZE_OPTIMIZE = 11
+    const val DOZE_EXEMPT = 12
+    const val AUTOSTART_OFF = 13
+    const val AUTOSTART_ON = 14
+
     const val TRIM_CACHES = 100
     const val POWER_SAVE_ON = 101
     const val POWER_SAVE_OFF = 102
@@ -35,6 +43,9 @@ object Op {
     const val READ_CPU = 201
     const val READ_PROCESS_MEMORY = 202
     const val READ_NOT_OPTIMIZED = 203
+    const val READ_BATTERY = 204
+    const val READ_DOZE_EXEMPT = 205
+    const val READ_AUTOSTART = 206
 
     const val KEY_EXIT = "exit"
     const val KEY_OUT = "out"
@@ -59,7 +70,7 @@ class PrivilegedService : IPrivilegedService.Stub() {
         // Defensa en profundidad: la app ya lo comprueba, pero este proceso no se fía de ella.
         when (operation) {
             Op.GRANT_USAGE_ACCESS, Op.GRANT_ALL_FILES -> if (!self) return rejected("solo para la propia app")
-            Op.CLOSE_BACKGROUND, Op.FORCE_STOP, Op.DISABLE, Op.UNINSTALL, Op.RESTRICT_BACKGROUND ->
+            Op.CLOSE_BACKGROUND, Op.FORCE_STOP, Op.DISABLE, Op.UNINSTALL, Op.RESTRICT_BACKGROUND, Op.DOZE_OPTIMIZE, Op.AUTOSTART_OFF ->
                 if (ProtectedPackages.isProtected(pkg)) return rejected("paquete protegido")
         }
         val user = userId.toString()
@@ -71,6 +82,10 @@ class PrivilegedService : IPrivilegedService.Stub() {
             Op.UNINSTALL -> run(listOf(PM, "uninstall", "--user", user, pkg))
             Op.RESTRICT_BACKGROUND -> appOp(user, pkg, "RUN_ANY_IN_BACKGROUND", "ignore")
             Op.ALLOW_BACKGROUND -> appOp(user, pkg, "RUN_ANY_IN_BACKGROUND", "allow")
+            Op.DOZE_OPTIMIZE -> run(listOf(CMD, "deviceidle", "whitelist", "-$pkg"))
+            Op.DOZE_EXEMPT -> run(listOf(CMD, "deviceidle", "whitelist", "+$pkg"))
+            Op.AUTOSTART_OFF -> appOp(user, pkg, AutostartParser.OP, "ignore")
+            Op.AUTOSTART_ON -> appOp(user, pkg, AutostartParser.OP, "allow")
             Op.COMPILE -> run(listOf(CMD, "package", "compile", "-m", "speed-profile", "--full", pkg), COMPILE_TIMEOUT)
             Op.GRANT_USAGE_ACCESS -> appOp(user, pkg, "GET_USAGE_STATS", "allow")
             Op.GRANT_ALL_FILES -> appOp(user, pkg, "MANAGE_EXTERNAL_STORAGE", "allow")
@@ -96,6 +111,11 @@ class PrivilegedService : IPrivilegedService.Stub() {
         // El volcado completo ronda los 250 KB: se resume aquí para no cruzar el límite de una transacción.
         Op.READ_NOT_OPTIMIZED -> output(listOf(DUMPSYS, "package", "dexopt"), MAX_DUMP)
             ?.let { DexoptParser.notOptimized(it).joinToString("\n") }
+        // Más de 1 MB por el historial: se filtra mientras se lee.
+        Op.READ_BATTERY -> output(listOf(DUMPSYS, "batterystats", "-c", "--charged"), keep = BatteryStatsParser::isUseful)
+        Op.READ_DOZE_EXEMPT -> output(listOf(CMD, "deviceidle", "whitelist"))
+        // En Android puro la operación no existe: se devuelve el error tal cual para distinguirlo de una lista vacía.
+        Op.READ_AUTOSTART -> run(listOf(CMD, "appops", "query-op", AutostartParser.OP, "allow")).getString(Op.KEY_OUT)
         else -> null
     }
 
@@ -144,16 +164,16 @@ class PrivilegedService : IPrivilegedService.Stub() {
         else run(listOf(SETTINGS, "put", key.table.id, key.name, value))
     }
 
-    private fun output(argv: List<String>, limit: Int = MAX_OUTPUT): String? =
-        run(argv, limit = limit).takeIf { it.getInt(Op.KEY_EXIT) == 0 }?.getString(Op.KEY_OUT)
+    private fun output(argv: List<String>, limit: Int = MAX_OUTPUT, keep: ((String) -> Boolean)? = null): String? =
+        run(argv, limit = limit, keep = keep).takeIf { it.getInt(Op.KEY_EXIT) == 0 }?.getString(Op.KEY_OUT)
 
-    private fun run(argv: List<String>, timeoutSeconds: Long = TIMEOUT, limit: Int = MAX_OUTPUT): Bundle {
+    private fun run(argv: List<String>, timeoutSeconds: Long = TIMEOUT, limit: Int = MAX_OUTPUT, keep: ((String) -> Boolean)? = null): Bundle {
         val process = try {
             ProcessBuilder(argv).redirectErrorStream(true).start()
         } catch (e: Exception) {
             return rejected("no se pudo iniciar: ${e.message}")
         }
-        val out = Drain(process.inputStream, limit)
+        val out = Drain(process.inputStream, limit, keep)
         if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
             process.destroyForcibly()
             out.join(1_000)
@@ -164,7 +184,7 @@ class PrivilegedService : IPrivilegedService.Stub() {
     }
 
     /** Vacía la salida en su propio hilo para que una tubería llena no bloquee el proceso; guarda como mucho [limit]. */
-    private class Drain(stream: InputStream, limit: Int) {
+    private class Drain(stream: InputStream, limit: Int, keep: ((String) -> Boolean)?) {
         @Volatile var text = ""
             private set
         private val worker = thread(name = "drain") {
@@ -173,7 +193,9 @@ class PrivilegedService : IPrivilegedService.Stub() {
             runCatching {
                 val buffer = CharArray(8_192)
                 stream.bufferedReader().use { reader ->
-                    while (true) {
+                    if (keep != null) {
+                        reader.forEachLine { if (keep(it) && kept.length + it.length < limit) kept.append(it).append('\n') }
+                    } else while (true) {
                         val n = reader.read(buffer)
                         if (n < 0) break
                         val room = limit - kept.length

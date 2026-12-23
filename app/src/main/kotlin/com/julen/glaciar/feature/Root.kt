@@ -73,6 +73,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsRoute : NavKey
 @Serializable data object HistoryRoute : NavKey
 @Serializable data object CompatibilityRoute : NavKey
+@Serializable data class ToolRoute(val tool: Tool) : NavKey
 
 const val TAB_HOME = 0
 const val TAB_CLEAN = 1
@@ -131,8 +132,11 @@ private fun Shell(container: AppContainer, prefs: Prefs) {
                     entryProvider = entryProvider {
                         entry<MainRoute> {
                             CompositionLocalProvider(LocalScreenPadding provides padding(BarHeight + 28.dp)) {
-                                Tabs(container, tab, { tab = it }, openSettings = { backStack.add(SettingsRoute) }, openHistory = { backStack.add(HistoryRoute) })
+                                Tabs(container, tab, { tab = it }, openSettings = { backStack.add(SettingsRoute) }, openHistory = { backStack.add(HistoryRoute) }, openTool = { backStack.add(ToolRoute(it)) })
                             }
+                        }
+                        entry<ToolRoute> { route ->
+                            CompositionLocalProvider(LocalScreenPadding provides padding(24.dp)) { ToolScreen(route.tool, container, onBack = { backStack.removeLastOrNull() }) }
                         }
                         entry<SettingsRoute> {
                             CompositionLocalProvider(LocalScreenPadding provides padding(24.dp)) {
@@ -181,7 +185,7 @@ private fun Shell(container: AppContainer, prefs: Prefs) {
 }
 
 @Composable
-private fun Tabs(container: AppContainer, tab: Int, onTab: (Int) -> Unit, openSettings: () -> Unit, openHistory: () -> Unit) {
+private fun Tabs(container: AppContainer, tab: Int, onTab: (Int) -> Unit, openSettings: () -> Unit, openHistory: () -> Unit, openTool: (Tool) -> Unit) {
     BackHandler(tab != TAB_HOME) { onTab(TAB_HOME) }
     val states = rememberSaveableStateHolder()
     AnimatedContent(
@@ -191,7 +195,7 @@ private fun Tabs(container: AppContainer, tab: Int, onTab: (Int) -> Unit, openSe
     ) { current ->
         states.SaveableStateProvider(current) {
             when (current) {
-                TAB_HOME -> HomeScreen(container, onTab, openSettings, openHistory)
+                TAB_HOME -> HomeScreen(container, onTab, openSettings, openHistory, openTool)
                 TAB_CLEAN -> CleanScreen(container)
                 TAB_APPS -> AppsScreen(container)
                 TAB_COOL -> CoolScreen(container)

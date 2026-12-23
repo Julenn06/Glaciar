@@ -13,7 +13,7 @@ import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** Qué se hizo. El nombre se guarda en la base de datos: no renombrar. */
-enum class HistoryKind { CACHE, MEMORY, FILES, TWEAKS, COMPILE, COOLING, UNINSTALL, DISABLE, ENABLE, RESTRICT, SKIPPED }
+enum class HistoryKind { CACHE, MEMORY, FILES, TWEAKS, COMPILE, COOLING, UNINSTALL, DISABLE, ENABLE, RESTRICT, SKIPPED, DOZE, AUTOSTART }
 
 /** [bytes] y [count] son cantidades medidas después de actuar, nunca estimaciones. */
 @Entity(tableName = "history")

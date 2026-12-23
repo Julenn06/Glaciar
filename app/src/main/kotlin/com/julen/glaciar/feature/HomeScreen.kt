@@ -120,7 +120,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(container: AppContainer, onTab: (Int) -> Unit, openSettings: () -> Unit, openHistory: () -> Unit) {
+fun HomeScreen(container: AppContainer, onTab: (Int) -> Unit, openSettings: () -> Unit, openHistory: () -> Unit, openTool: (Tool) -> Unit) {
     val vm = viewModel { HomeViewModel(container) }
     val state by vm.state.collectAsStateWithLifecycle()
     val stats by container.monitor.stats.collectAsStateWithLifecycle()
@@ -145,6 +145,7 @@ fun HomeScreen(container: AppContainer, onTab: (Int) -> Unit, openSettings: () -
         if (access != Access.READY) item("access") { AccessCard(container, access) }
         else item("tune") { TuneCard(state, onOpen = { sheet = true }, onAnalyze = vm::analyze) }
         item("metrics") { Metrics(stats, onTab) }
+        item("tools") { ToolGrid(openTool) }
         if (freed > 0) item("freed") {
             Panel(onClick = openHistory, padding = 18.dp) {
                 Hint(stringResource(R.string.home_freed_total))

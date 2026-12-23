@@ -20,6 +20,8 @@ normal y resplandor alpino si se calienta.
 | Frío | Sensores en vivo y modo frío | 60 Hz, ahorro de batería y cierre de lo que gasta CPU; lo restaura todo al terminar |
 | Mejoras | Ajustes recomendados | Los aplica, los comprueba y se pueden deshacer uno a uno |
 | | Acelerar la apertura de apps | Compila las apps que usas según su perfil (`speed-profile`) |
+| Herramientas | Batería | Salud estimada, ciclos, vatios en directo, consumo por app y cuánto descansa el móvil |
+| | Segundo plano | Apps que se saltan el ahorro de batería, autoarranque de HyperOS y apps limitadas |
 | Ajustes | Compatibilidad | Comprueba qué funciona de verdad en tu móvil y permite copiar un informe sin datos personales |
 | | Buscar actualizaciones | Consulta las releases de este repositorio, verifica el hash y la firma, e instala |
 

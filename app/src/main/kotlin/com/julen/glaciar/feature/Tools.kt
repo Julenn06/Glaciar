@@ -1,0 +1,58 @@
+package com.julen.glaciar.feature
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.julen.glaciar.AppContainer
+import com.julen.glaciar.R
+import com.julen.glaciar.ui.component.Hint
+import com.julen.glaciar.ui.component.SectionTitle
+import com.julen.glaciar.ui.glass.Panel
+
+/** El nombre se guarda en la pila de navegación: no renombrar. */
+enum class Tool(val icon: ImageVector, @StringRes val title: Int, @StringRes val text: Int) {
+    BATTERY(Icons.Rounded.BatteryChargingFull, R.string.tool_battery, R.string.tool_battery_text),
+    BACKGROUND(Icons.Rounded.Bedtime, R.string.tool_background, R.string.tool_background_text),
+}
+
+@Composable
+fun ToolGrid(onOpen: (Tool) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SectionTitle(stringResource(R.string.tools))
+        Tool.entries.chunked(2).forEach { pair ->
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                pair.forEach { tool ->
+                    Panel(Modifier.weight(1f).fillMaxHeight(), padding = 18.dp, onClick = { onOpen(tool) }) {
+                        Icon(tool.icon, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(12.dp))
+                        Text(stringResource(tool.title), style = MaterialTheme.typography.titleMedium)
+                        Hint(stringResource(tool.text))
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+fun ToolScreen(tool: Tool, container: AppContainer, onBack: () -> Unit) = when (tool) {
+    Tool.BATTERY -> BatteryScreen(container, onBack)
+    Tool.BACKGROUND -> BackgroundScreen(container, onBack)
+}

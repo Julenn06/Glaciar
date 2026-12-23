@@ -38,11 +38,11 @@ import com.julen.glaciar.ui.component.AppIcon
 import com.julen.glaciar.ui.component.GlassButton
 import com.julen.glaciar.ui.component.Hint
 import com.julen.glaciar.ui.component.ListRow
+import com.julen.glaciar.ui.component.LiveChart
 import com.julen.glaciar.ui.component.LocalScreenPadding
 import com.julen.glaciar.ui.component.ResultLine
 import com.julen.glaciar.ui.component.ScreenTitle
 import com.julen.glaciar.ui.component.SectionTitle
-import com.julen.glaciar.ui.component.TemperatureChart
 import com.julen.glaciar.ui.glass.Panel
 import com.julen.glaciar.ui.theme.tabular
 import java.text.DateFormat
@@ -156,7 +156,7 @@ private fun Live(state: CoolState, session: CoolingSession?) {
         Hint(stringResource(R.string.sensor_battery))
         Text(reading?.battery?.let { stringResource(R.string.degrees, it) } ?: "—", style = MaterialTheme.typography.displaySmall.tabular)
         Spacer(Modifier.height(10.dp))
-        TemperatureChart(samples, stringResource(R.string.chart_description, samples.minOrNull() ?: 0f, samples.maxOrNull() ?: 0f), target = session?.target)
+        LiveChart(samples, stringResource(R.string.chart_description, samples.minOrNull() ?: 0f, samples.maxOrNull() ?: 0f), target = session?.target)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Sensor(stringResource(R.string.sensor_skin), reading?.skin, Modifier.weight(1f))

@@ -17,6 +17,8 @@ import com.julen.glaciar.core.shizuku.Privileged
 import com.julen.glaciar.core.shizuku.ShizukuManager
 import com.julen.glaciar.core.shizuku.ShizukuState
 import com.julen.glaciar.core.system.AppsRepository
+import com.julen.glaciar.core.system.BackgroundRepository
+import com.julen.glaciar.core.system.BatteryRepository
 import com.julen.glaciar.core.system.Cleaner
 import com.julen.glaciar.core.system.CoolingController
 import com.julen.glaciar.core.system.DeviceMonitor
@@ -50,6 +52,8 @@ class AppContainer(context: Context) {
     val monitor = DeviceMonitor(context, privileged, io, scope)
     val apps by lazy { AppsRepository(context, privileged, dao, io) }
     val cleaner by lazy { Cleaner(context, privileged, dao, io) }
+    val battery by lazy { BatteryRepository(context, privileged, io) }
+    val background by lazy { BackgroundRepository(privileged, dao) }
     val files by lazy { FilesRepository(context, dao, io) }
     private val writer by lazy { SettingsWriter(privileged, dao) }
     val tweaks by lazy { TweaksRepository(privileged, writer, dao) }

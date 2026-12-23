@@ -380,6 +380,63 @@
     <string name="cooling_refresh_ignored">Se ha pedido bajar a 60 Hz, pero la pantalla sigue a %1$d Hz</string>
     <string name="cooling_lost">Shizuku se ha detenido, así que el modo frío ha terminado.</string>
     <string name="extra_google">App de Google opcional</string>
+    <string name="junk_old_download">Descargas de hace más de 6 meses</string>
+    <string name="tool_videos">Comprimir vídeos</string>
+    <string name="tool_videos_text">El mismo vídeo ocupando mucho menos</string>
+    <string name="tool_review">Repaso de fotos</string>
+    <string name="tool_review_text">Pasa tus fotos una a una y decide</string>
+    <string name="videos_compress">Comprimir</string>
+    <string name="videos_checking">Mirando el vídeo %1$d de %2$d</string>
+    <string name="videos_failed">No se han podido leer los vídeos</string>
+    <string name="videos_none">Ningún vídeo ocuparía bastante menos con este tamaño.</string>
+    <string name="videos_could_free">Podrían ocupar menos, aproximadamente</string>
+    <string name="videos_text">Usa un formato más eficiente (HEVC) con una pérdida que apenas se nota. Mantén pulsado un vídeo para verlo.</string>
+    <string name="videos_estimate">Quedaría en unos %1$s</string>
+    <string name="videos_facts">%1$dp · %2$s</string>
+    <string name="videos_size_original">Igual</string>
+    <string name="videos_size_full_hd">Full HD</string>
+    <string name="videos_size_hd">HD</string>
+    <string name="videos_confirm">Se crea una copia junto a cada uno y se comprueba. Los originales no se tocan: al terminar decides qué hacer con ellos. Puedes salir de la app mientras tanto.</string>
+    <string name="videos_working">Comprimiendo %1$d de %2$d</string>
+    <string name="videos_working_text">Se detiene solo si el móvil se calienta o queda poca batería.</string>
+    <string name="videos_stop">Detener</string>
+    <string name="videos_finished">Vídeos comprimidos</string>
+    <string name="videos_done">Comprimidos</string>
+    <string name="videos_kept">Se quedan como estaban</string>
+    <string name="videos_before_after">De %1$s a %2$s. Toca para ver la copia.</string>
+    <string name="videos_originals">El espacio se libera cuando quites los originales, que siguen en tu móvil. Mira antes las copias.</string>
+    <string name="videos_trash_action">Enviar originales a la papelera</string>
+    <string name="videos_trash_text">Se quedan las copias. Podrás recuperar los originales durante 30 días y hasta entonces siguen ocupando. Para liberar el espacio ya, vacía la papelera en Limpiar → Archivos.</string>
+    <string name="videos_not_replaced">No se ha movido ningún original</string>
+    <string name="videos_close">Volver a la lista</string>
+    <string name="videos_nothing">No se ha comprimido ningún vídeo</string>
+    <string name="videos_kept_gain">No ocuparía bastante menos</string>
+    <string name="videos_kept_color">El móvil no puede conservar su color HDR</string>
+    <string name="videos_kept_error">El móvil no ha podido convertir este vídeo</string>
+    <string name="videos_kept_broken">La copia no era fiel al original y se ha descartado</string>
+    <string name="videos_stop_hot">Detenido porque el móvil se estaba calentando. Lo ya comprimido se conserva.</string>
+    <string name="videos_stop_battery">Detenido porque queda poca batería. Lo ya comprimido se conserva.</string>
+    <string name="videos_stop_space">Detenido porque no queda sitio para crear la siguiente copia.</string>
+    <string name="videos_stop_time">Detenido porque Android limita a unas horas este trabajo. Lo ya comprimido se conserva; abre Glaciar para seguir con el resto.</string>
+    <string name="videos_stop_user">Detenido. Lo ya comprimido se conserva.</string>
+    <string name="review_text">Elige un mes. Desliza a la derecha lo que se queda y a la izquierda lo que sobra; nada se envía a la papelera hasta que lo confirmes al final.</string>
+    <string name="review_empty">No hay fotos en este móvil.</string>
+    <string name="review_done">Repasado</string>
+    <string name="review_position">%1$d de %2$d</string>
+    <string name="review_drop">Sobra</string>
+    <string name="review_keep">Se queda</string>
+    <string name="review_undo">Deshacer</string>
+    <string name="review_hint">Toca la foto para verla entera.</string>
+    <string name="review_all_kept">Mes repasado: se quedan todas</string>
+    <string name="review_finish">Terminar</string>
+    <string name="review_discard">No quitar ninguna</string>
+    <string name="review_rejected">Android no ha movido todas las fotos.</string>
+    <string name="videos_confirm_place">Android preguntará ahora por tus fotos y vídeos: elige «Permitir todo». Solo hace falta para guardar en la copia el lugar donde se grabó; sin ese permiso, la copia no lo tendrá.</string>
+    <string name="trash_until">Android lo borra el %1$s</string>
+    <string name="videos_paired_text">Los originales ocupan %1$s. Si te gustan las copias, ya no hacen falta.</string>
+    <string name="videos_kept_read">El móvil no ha podido leer este vídeo</string>
+    <string name="videos_kept_save">La copia no se ha podido guardar</string>
+    <string name="videos_candidates_title">Se pueden comprimir</string>
     <string name="open_settings">Abrir ajustes</string>
     <string name="degrees">%1$.1f °C</string>
     <string name="days_short">%1$s d</string>
@@ -624,6 +681,81 @@
         <item quantity="one">%1$d foto enviada a la papelera, %2$s</item>
         <item quantity="many">%1$d fotos enviadas a la papelera, %2$s</item>
         <item quantity="other">%1$d fotos enviadas a la papelera, %2$s</item>
+    </plurals>
+    <plurals name="videos_selected">
+        <item quantity="one">%1$d vídeo · unos %2$s menos</item>
+        <item quantity="many">%1$d vídeos · unos %2$s menos</item>
+        <item quantity="other">%1$d vídeos · unos %2$s menos</item>
+    </plurals>
+    <plurals name="videos_candidates">
+        <item quantity="one">en %1$d vídeo</item>
+        <item quantity="many">en %1$d vídeos</item>
+        <item quantity="other">en %1$d vídeos</item>
+    </plurals>
+    <plurals name="videos_confirm_title">
+        <item quantity="one">¿Comprimir %1$d vídeo?</item>
+        <item quantity="many">¿Comprimir %1$d vídeos?</item>
+        <item quantity="other">¿Comprimir %1$d vídeos?</item>
+    </plurals>
+    <plurals name="videos_trash_title">
+        <item quantity="one">¿Enviar %1$d original a la papelera?</item>
+        <item quantity="many">¿Enviar %1$d originales a la papelera?</item>
+        <item quantity="other">¿Enviar %1$d originales a la papelera?</item>
+    </plurals>
+    <plurals name="videos_smaller">
+        <item quantity="one">menos que su original</item>
+        <item quantity="many">menos que los %1$d originales</item>
+        <item quantity="other">menos que los %1$d originales</item>
+    </plurals>
+    <plurals name="videos_replaced">
+        <item quantity="one">%1$d original en la papelera</item>
+        <item quantity="many">%1$d originales en la papelera</item>
+        <item quantity="other">%1$d originales en la papelera</item>
+    </plurals>
+    <plurals name="videos_result">
+        <item quantity="one">%1$d vídeo ocupa %2$s menos. El original sigue ahí hasta que decidas.</item>
+        <item quantity="many">%1$d vídeos ocupan %2$s menos. Los originales siguen ahí hasta que decidas.</item>
+        <item quantity="other">%1$d vídeos ocupan %2$s menos. Los originales siguen ahí hasta que decidas.</item>
+    </plurals>
+    <plurals name="history_videos">
+        <item quantity="one">%1$d vídeo comprimido: ocupa %2$s menos</item>
+        <item quantity="many">%1$d vídeos comprimidos: ocupan %2$s menos</item>
+        <item quantity="other">%1$d vídeos comprimidos: ocupan %2$s menos</item>
+    </plurals>
+    <plurals name="review_photos">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="many">%1$d fotos</item>
+        <item quantity="other">%1$d fotos</item>
+    </plurals>
+    <plurals name="review_left">
+        <item quantity="one">Queda %1$d foto por ver</item>
+        <item quantity="many">Quedan %1$d fotos por ver</item>
+        <item quantity="other">Quedan %1$d fotos por ver</item>
+    </plurals>
+    <plurals name="review_continue">
+        <item quantity="one">Seguir: queda %1$d</item>
+        <item quantity="many">Seguir: quedan %1$d</item>
+        <item quantity="other">Seguir: quedan %1$d</item>
+    </plurals>
+    <plurals name="videos_trash_orphans">
+        <item quantity="one">%1$d original se queda porque ya no está o su copia ha cambiado.</item>
+        <item quantity="many">%1$d originales se quedan porque ya no están o sus copias han cambiado.</item>
+        <item quantity="other">%1$d originales se quedan porque ya no están o sus copias han cambiado.</item>
+    </plurals>
+    <plurals name="videos_paired">
+        <item quantity="one">%1$d vídeo ya tiene su copia ligera</item>
+        <item quantity="many">%1$d vídeos ya tienen su copia ligera</item>
+        <item quantity="other">%1$d vídeos ya tienen su copia ligera</item>
+    </plurals>
+    <plurals name="videos_unreadable">
+        <item quantity="one">%1$d vídeo no se ha podido leer.</item>
+        <item quantity="many">%1$d vídeos no se han podido leer.</item>
+        <item quantity="other">%1$d vídeos no se han podido leer.</item>
+    </plurals>
+    <plurals name="review_missed">
+        <item quantity="one">%1$d foto no se ha movido y volverá a salir.</item>
+        <item quantity="many">%1$d fotos no se han movido y volverán a salir.</item>
+        <item quantity="other">%1$d fotos no se han movido y volverán a salir.</item>
     </plurals>
     <plurals name="files_count">
         <item quantity="one">%1$d archivo</item>

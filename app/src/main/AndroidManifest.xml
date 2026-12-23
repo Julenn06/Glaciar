@@ -14,6 +14,11 @@
     <!-- Modo frío: vigila la temperatura y restaura los ajustes aunque se cierre la app. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Comprimir vídeos con la pantalla apagada. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Sin esto Android borra el lugar de lo que se lee, y la copia de un vídeo lo perdería. -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
@@ -44,6 +49,15 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Vigila la temperatura durante el modo frío y restaura los ajustes al terminar." />
+        </service>
+
+        <service
+            android:name=".core.system.VideoService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProcessing|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Comprime los vídeos elegidos en Android 14, que aún no tiene el tipo mediaProcessing." />
         </service>
 
         <service

@@ -19,4 +19,8 @@
   firma antes de pasar la APK a `PackageInstaller`.
 - **DNS**: `DnsSwitch` (dominio, con pruebas) anota el cambio antes de escribir, lo prueba con la red y vuelve si falla.
   `DnsRestoreWorker` empieza a la vez y espera su turno: si el proceso muere, Android lo relanza en segundos.
+- **Comprimir vídeos**: `VideoCompressor` (sesión en el contenedor, sobrevive a la pantalla) → `VideoService` en primer plano →
+  `VideosRepository` (Media3 Transformer). La copia se crea fuera de la galería, se comprueba y solo entonces se publica.
+- **Repaso de fotos**: `ReviewDeck` (dominio, con pruebas) guarda las decisiones; `Preferences` solo recuerda hasta qué foto
+  se vio cada mes.
 - **Prueba de esfuerzo**: un hilo por núcleo dentro de un `Flow`. Dejar de escucharlo los para, sin servicio en segundo plano.

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import com.julen.glaciar.domain.BackgroundPolicy
 import com.julen.glaciar.domain.FileEntry
 import com.julen.glaciar.domain.JunkFile
 import com.julen.glaciar.domain.JunkKind
+import com.julen.glaciar.domain.JunkRules
 import com.julen.glaciar.ui.component.AppRow
 import com.julen.glaciar.ui.component.Confirm
 import com.julen.glaciar.ui.component.Failed
@@ -62,9 +64,12 @@ import com.julen.glaciar.ui.component.Segments
 import com.julen.glaciar.ui.component.Selection
 import com.julen.glaciar.ui.component.SoftButton
 import com.julen.glaciar.ui.component.TextAction
+import com.julen.glaciar.ui.component.ago
 import com.julen.glaciar.ui.component.bytes
 import com.julen.glaciar.ui.component.flip
 import com.julen.glaciar.ui.glass.Panel
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -323,8 +328,14 @@ private fun LazyListScope.files(state: CleanState, container: AppContainer, acce
             }
         }
         items(group, key = { it.file.path }, contentType = { "file" }) { junk ->
+            val trash = if (kind == JunkKind.TRASHED) JunkRules.trashLabel(junk.file.name) else null
             ListRow(
-                junk.file.name, junk.file.path.removePrefix("/storage/emulated/0/").substringBeforeLast('/', ""),
+                trash?.first ?: junk.file.name,
+                when {
+                    trash != null -> stringResource(R.string.trash_until, remember(trash.second) { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(trash.second)) })
+                    kind == JunkKind.OLD_DOWNLOAD -> ago(junk.file.modifiedAt)
+                    else -> junk.file.path.removePrefix("/storage/emulated/0/").substringBeforeLast('/', "")
+                },
                 leading = { Icon(kind.icon, null, tint = MaterialTheme.colorScheme.primary) }, value = bytes(junk.file.size),
                 checked = junk.file.path in state.selected, onLongClick = stringResource(R.string.action_open) to { open(junk.file) }, onClick = { vm.toggleFile(junk.file.path) },
             )
@@ -337,6 +348,7 @@ private val JunkKind.title get() = when (this) {
     JunkKind.APK_OTHER -> R.string.junk_apk_other
     JunkKind.TEMPORARY -> R.string.junk_temporary
     JunkKind.LARGE -> R.string.junk_large
+    JunkKind.OLD_DOWNLOAD -> R.string.junk_old_download
     JunkKind.DUPLICATE -> R.string.junk_duplicate
     JunkKind.TRASHED -> R.string.junk_trashed
 }
@@ -345,6 +357,7 @@ private val JunkKind.icon get() = when (this) {
     JunkKind.APK_INSTALLED, JunkKind.APK_OTHER -> Icons.Rounded.Android
     JunkKind.TEMPORARY -> Icons.Rounded.Description
     JunkKind.LARGE -> Icons.Rounded.Movie
+    JunkKind.OLD_DOWNLOAD -> Icons.Rounded.Download
     JunkKind.DUPLICATE -> Icons.Rounded.ContentCopy
     JunkKind.TRASHED -> Icons.Rounded.Delete
 }

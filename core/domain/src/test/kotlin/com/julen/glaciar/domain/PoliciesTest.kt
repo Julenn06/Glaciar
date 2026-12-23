@@ -2,6 +2,7 @@ package com.julen.glaciar.domain
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -96,6 +97,20 @@ class PoliciesTest {
         assertEquals(listOf(a), JunkRules.deletable(batch) { true }.map { it.file })
         assertTrue(JunkRules.deletable(copies) { false }.isEmpty(), "sin el original, la copia ya no sobra")
         assertEquals(listOf(b), JunkRules.deletable(copies) { true }.map { it.file })
+    }
+
+    @Test fun `lo de la papelera recupera su nombre y su fecha`() {
+        assertEquals("a-b.mp4" to 1_800_652_470_000, JunkRules.trashLabel(".trashed-1800652470-a-b.mp4"))
+        assertNull(JunkRules.trashLabel("a.mp4")); assertNull(JunkRules.trashLabel(".trashed-x-a.mp4")); assertNull(JunkRules.trashLabel(".trashed-99999999999999999999-a.mp4"))
+    }
+
+    @Test fun `descargas viejas solo las sueltas y nunca la copia que se conserva`() {
+        val now = 400 * UnusedApps.DAY
+        fun file(path: String, day: Long) = FileEntry(path, 100, day * UnusedApps.DAY)
+        val old = file("/r/Download/factura.pdf", 10); val kept = file("/r/Download/foto.jpg", 10)
+        val files = listOf(old, kept, file("/r/Download/nueva.pdf", 390), file("/r/Download/curso/tema1.pdf", 10), file("/r/Download/.nomedia", 10), file("/r/Documents/x.pdf", 10))
+        val found = listOf(JunkFile(file("/r/DCIM/foto.jpg", 20), JunkKind.DUPLICATE, preselected = false, keeper = kept))
+        assertEquals(listOf(old), JunkRules.oldDownloads(files, found, "/r/Download", now).map { it.file })
     }
 
     @Test fun `quien ya tiene las animaciones apagadas no necesita el ajuste`() {

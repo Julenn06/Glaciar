@@ -1,11 +1,11 @@
 # Estado del proyecto
 
-**Fase:** versión pública 0.6.0. Funciona de principio a fin en emulador. En el Xiaomi 17 Ultra está comprobada la
+**Fase:** versión pública 0.7.0. Funciona de principio a fin en emulador. En el Xiaomi 17 Ultra está comprobada la
 lectura de datos de la 0.5.0, no los cambios que hace la app.
 
 ## Verificado (emulador Android 17, Shizuku 13.6.0, versión firmada con R8)
-- 77 pruebas de dominio sin fallos y lint sin avisos.
-- 0.6.0 revisada por un agente independiente: 15 hallazgos, todos corregidos.
+- 96 pruebas de dominio sin fallos y lint sin avisos.
+- 0.6.0 y 0.7.0 revisadas por un agente independiente: 15 y 18 hallazgos, todos corregidos.
 - Puesta a punto, cachés, memoria, archivos y duplicados: contrastados con `pm`, `appops`, `settings` y `ls`.
 - Actualizador: de la 0.1.0 publicada a la 0.1.1 desde la propia app, también tras descartar el aviso de Android.
 - Modo frío: 60 Hz y ahorro de batería, y restauración exacta (incluso `120.00001`) al apagarlo, al reabrir la app y con
@@ -19,6 +19,9 @@ lectura de datos de la 0.5.0, no los cambios que hace la app.
 - Fotos a la papelera y de vuelta, WhatsApp sin tocar copias, restos de apps con reinstalación a mitad.
 - DNS: vuelta atrás en una red que lo bloquea; con la app muerta a mitad (18 s sin abrirla); con la app y Shizuku muertos
   (avisa, y respeta un DNS puesto a mano).
+- Comprimir vídeos: fecha, lugar, giro y audio conservados; reducción a 720p; parar, matar la app, batería baja y límite de
+  tiempo de Android; vídeos con dos idiomas o subtítulos excluidos; con la copia en la papelera, su original no se envía.
+- Repaso de fotos: deslizar, deshacer, seguir otro día, envío a la papelera y foto antigua que llega a un mes ya repasado.
 - Prueba de esfuerzo completa, cortada, con batería a 45,5 °C y con calor grave simulados. Al salir no quedan hilos.
 
 ## Verificado en el Xiaomi 17 Ultra (informe de Compatibilidad de la 0.5.0, Android 17, OS4.0.4.0)
@@ -32,6 +35,8 @@ lectura de datos de la 0.5.0, no los cambios que hace la app.
 ## Sin verificar
 - En el Xiaomi: que el modo frío baje de verdad a 60 Hz y restaure 120, la fluidez a 120 Hz, que quitar el
   autoarranque surta efecto, que los juegos respeten su perfil y la prueba de esfuerzo con calor real.
+- Vídeos: 1080p y 4K en HEVC, y HDR. El codificador del emulador solo admite 512×512 en HEVC; la reducción se probó
+  con H.264 en una compilación de prueba.
 - Recuperar una app archivada: el emulador no tiene cuenta de tienda. Se comprueba que la petición sale.
 - DNS cifrado contra servidores públicos: la red de pruebas bloquea el puerto 853. El cliente sí está probado contra un
   servidor TLS local, también con un certificado ajeno.

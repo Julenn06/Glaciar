@@ -249,8 +249,8 @@ private fun PhotoRow(photos: List<Photo>, columns: Int, selected: Set<Long>, con
 @Composable
 private fun PhotoTile(photo: Photo, checked: Boolean, container: AppContainer, onToggle: () -> Unit, best: Boolean, modifier: Modifier) {
     val context = LocalContext.current
-    var image by remember(photo.id) { mutableStateOf(container.photos.cachedThumbnail(photo)) }
-    LaunchedEffect(photo.id) { if (image == null) image = container.photos.thumbnail(photo) }
+    var image by remember(photo.id) { mutableStateOf(container.photos.cachedThumbnail(photo.uri)) }
+    LaunchedEffect(photo.id) { if (image == null) image = container.photos.thumbnail(photo.uri) }
     Box(
         modifier.aspectRatio(1f).clip(RoundedRectangle(16.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             .combinedClickable(

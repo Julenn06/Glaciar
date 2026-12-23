@@ -5,7 +5,7 @@ data class FileEntry(val path: String, val size: Long, val modifiedAt: Long) {
     val extension: String get() = name.substringAfterLast('.', "").lowercase()
 }
 
-enum class JunkKind { APK_INSTALLED, APK_OTHER, TEMPORARY, LARGE, DUPLICATE, TRASHED }
+enum class JunkKind { APK_INSTALLED, APK_OTHER, TEMPORARY, LARGE, OLD_DOWNLOAD, DUPLICATE, TRASHED }
 
 /**
  * @param preselected solo se marca de serie lo que se puede volver a conseguir.
@@ -18,11 +18,17 @@ data class ApkFacts(val packageName: String, val versionCode: Long, val installe
 
 object JunkRules {
     const val LARGE_BYTES = 200L * 1024 * 1024
+    const val OLD_DAYS = 180
     private const val TEMP_MIN_AGE = 2 * UnusedApps.DAY
     private val TEMP_EXTENSIONS = setOf("tmp", "temp", "log", "crdownload", "part", "partial", "dmp")
 
     /** Ya está en la papelera de Android o de la galería, que la vacían solas: no cuenta como copia de nada. */
     fun isTrashed(file: FileEntry): Boolean = file.path.split('/').any { it.startsWith(".trash", ignoreCase = true) || it.startsWith(".recycle", ignoreCase = true) }
+
+    private val TRASHED = Regex("""^\.trashed-(\d{1,11})-(.+)$""")
+
+    /** Nombre original y día en que Android lo borra, que van en el propio nombre. Null en las papeleras de otras apps. */
+    fun trashLabel(name: String): Pair<String, Long>? = TRASHED.find(name)?.destructured?.let { (until, original) -> original to until.toLong() * 1000 }
 
     /** Android marca así lo que todavía se está escribiendo. */
     fun isPending(file: FileEntry): Boolean = file.name.startsWith(".pending-")
@@ -49,6 +55,16 @@ object JunkRules {
     fun duplicates(identical: List<FileEntry>): List<JunkFile> {
         val sorted = identical.sortedWith(compareBy({ it.modifiedAt }, { it.path.length }, { it.path }))
         return sorted.drop(1).map { JunkFile(it, JunkKind.DUPLICATE, preselected = false, keeper = sorted.first()) }
+    }
+
+    /**
+     * Lo que lleva meses suelto en [downloads]. Solo los archivos de esa carpeta: dentro de otra pueden formar parte de
+     * algo, y lo descomprimido conserva fechas antiguas aunque sea de ayer.
+     */
+    fun oldDownloads(files: List<FileEntry>, found: Collection<JunkFile>, downloads: String, now: Long): List<JunkFile> {
+        val taken = found.flatMapTo(HashSet()) { listOfNotNull(it.file.path, it.keeper?.path) }
+        return files.filter { it.path.substringBeforeLast('/') == downloads && !it.name.startsWith('.') && now - it.modifiedAt > OLD_DAYS * UnusedApps.DAY && it.path !in taken }
+            .map { JunkFile(it, JunkKind.OLD_DOWNLOAD, preselected = false) }
     }
 
     /** Archivos enormes que no están ya en [found]. La copia que se conserva de un duplicado tampoco se ofrece aquí. */

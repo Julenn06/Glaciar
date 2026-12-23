@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.VideoSettings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -45,6 +47,8 @@ enum class ToolGroup(@StringRes val title: Int) { SPACE(R.string.group_space), E
 enum class Tool(val group: ToolGroup, val icon: ImageVector, @StringRes val title: Int, @StringRes val text: Int) {
     STORAGE(ToolGroup.SPACE, Icons.Rounded.DonutLarge, R.string.tool_storage, R.string.tool_storage_text),
     PHOTOS(ToolGroup.SPACE, Icons.Rounded.PhotoLibrary, R.string.tool_photos, R.string.tool_photos_text),
+    REVIEW(ToolGroup.SPACE, Icons.Rounded.Style, R.string.tool_review, R.string.tool_review_text),
+    VIDEOS(ToolGroup.SPACE, Icons.Rounded.VideoSettings, R.string.tool_videos, R.string.tool_videos_text),
     CHATS(ToolGroup.SPACE, Icons.Rounded.Forum, R.string.tool_chats, R.string.tool_chats_text),
     LEFTOVERS(ToolGroup.SPACE, Icons.Rounded.FolderOff, R.string.tool_leftovers, R.string.tool_leftovers_text),
     BATTERY(ToolGroup.ENERGY, Icons.Rounded.BatteryChargingFull, R.string.tool_battery, R.string.tool_battery_text),
@@ -88,6 +92,8 @@ fun ToolScreen(tool: Tool, container: AppContainer, onBack: () -> Unit) = when (
     Tool.BATTERY -> BatteryScreen(container, onBack)
     Tool.STORAGE -> StorageScreen(container, onBack)
     Tool.PHOTOS -> PhotosScreen(container, onBack)
+    Tool.REVIEW -> ReviewScreen(container, onBack)
+    Tool.VIDEOS -> VideosScreen(container, onBack)
     Tool.CHATS -> ChatsScreen(container, onBack)
     Tool.LEFTOVERS -> LeftoversScreen(container, onBack)
     Tool.PRIVACY -> PrivacyScreen(container, onBack)

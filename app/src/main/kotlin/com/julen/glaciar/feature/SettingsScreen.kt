@@ -198,6 +198,7 @@ private fun entryText(e: HistoryEntry): String {
         HistoryKind.ENABLE -> stringResource(R.string.app_enabled, label)
         HistoryKind.RESTRICT -> stringResource(R.string.app_restricted, label)
         HistoryKind.PHOTOS -> pluralStringResource(R.plurals.history_photos, e.count, e.count, bytes(e.bytes))
+        HistoryKind.VIDEOS -> pluralStringResource(R.plurals.history_videos, e.count, e.count, bytes(e.bytes))
         HistoryKind.LEFTOVERS -> pluralStringResource(R.plurals.leftovers_result, e.count, e.count, bytes(e.bytes))
         HistoryKind.DATA -> stringResource(R.string.data_off_done, label)
         HistoryKind.PERMISSION -> stringResource(R.string.permission_removed, label)

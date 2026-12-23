@@ -6,8 +6,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.julen.glaciar.domain.DnsMark
+import com.julen.glaciar.domain.CopyRecord
+import com.julen.glaciar.domain.Seen
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -38,6 +41,8 @@ class Preferences(private val context: Context) {
         val dnsHost = stringPreferencesKey("dns_host")
         val dnsUnchecked = booleanPreferencesKey("dns_unchecked")
         val microamps = booleanPreferencesKey("current_in_microamps")
+        val reviewed = stringSetPreferencesKey("reviewed_photos")
+        val copies = stringSetPreferencesKey("light_videos")
     }
 
     val flow: Flow<Prefs> = context.store.data.map { p ->
@@ -59,6 +64,21 @@ class Preferences(private val context: Context) {
 
     suspend fun currentInMicroamps(): Boolean = context.store.data.first()[K.microamps] ?: false
     suspend fun setCurrentInMicroamps() = context.store.edit { it[K.microamps] = true }.let { }
+
+    /** Hasta dónde se ha repasado cada mes: «2026-12=fecha:número». */
+    suspend fun reviewed(): Map<String, Seen> = context.store.data.first()[K.reviewed].orEmpty().mapNotNull { entry ->
+        val (until, id) = entry.substringAfter('=', "").split(':').map { it.toLongOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
+        if (until == null || id == null) null else entry.substringBefore('=') to Seen(until, id)
+    }.toMap()
+
+    suspend fun setReviewed(month: String, seen: Seen) = context.store.edit { p ->
+        val others = p[K.reviewed].orEmpty().filterTo(HashSet()) { !it.startsWith("$month=") }
+        p[K.reviewed] = others + "$month=${seen.until}:${seen.lastId}"
+    }.let { }
+
+    suspend fun lightVideos(): List<CopyRecord> = context.store.data.first()[K.copies].orEmpty().mapNotNull(CopyRecord::parse)
+    suspend fun addLightVideo(record: CopyRecord) = context.store.edit { it[K.copies] = it[K.copies].orEmpty() + record.toString() }.let { }
+    suspend fun forgetLightVideos(gone: Collection<CopyRecord>) = context.store.edit { p -> p[K.copies] = p[K.copies].orEmpty() - gone.map { it.toString() }.toSet() }.let { }
 
     suspend fun setTheme(value: ThemeMode) = context.store.edit { it[K.theme] = value.name }.let { }
     suspend fun setLivingBackground(value: Boolean) = context.store.edit { it[K.living] = value }.let { }

@@ -34,6 +34,8 @@ import com.julen.glaciar.core.system.SettingsWriter
 import com.julen.glaciar.core.system.StorageRepository
 import com.julen.glaciar.core.system.StressTest
 import com.julen.glaciar.core.system.TweaksRepository
+import com.julen.glaciar.core.system.VideoCompressor
+import com.julen.glaciar.core.system.VideosRepository
 import com.julen.glaciar.core.update.Updater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -70,6 +72,8 @@ class AppContainer(val context: Context) {
     val background by lazy { BackgroundRepository(privileged, apps, dao) }
     val files by lazy { FilesRepository(context, dao, io) }
     val photos by lazy { PhotosRepository(context, dao, io) }
+    val videos by lazy { VideosRepository(context, dao, preferences, io) }
+    val compressor by lazy { VideoCompressor(context, videos, monitor) }
     val storage by lazy { StorageRepository(context, privileged, dao, io) }
     val network by lazy { NetworkRepository(context, privileged, apps, dao, io) }
     val privacy by lazy { PrivacyRepository(context, privileged, apps, dao, io) }
@@ -92,9 +96,12 @@ class GlaciarApp : Application() {
         getSystemService(NotificationManager::class.java).createNotificationChannels(
             listOf(
                 NotificationChannel(CHANNEL_COOLING, getString(R.string.channel_cooling), NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_VIDEOS, getString(R.string.tool_videos), NotificationManager.IMPORTANCE_LOW),
                 NotificationChannel(CHANNEL_MAINTENANCE, getString(R.string.channel_maintenance), NotificationManager.IMPORTANCE_LOW),
             ),
         )
+        // Un vídeo a medio comprimir de un proceso que murió puede ocupar gigas; al arrancar nadie lo está usando.
+        container.scope.launch { container.videos.clearWorkshop() }
         container.shizuku.onGivenBack = { container.scope.launch { container.cooling.onGivenBack() } }
         container.shizuku.start()
         container.scope.launch {
@@ -120,6 +127,7 @@ class GlaciarApp : Application() {
 
     companion object {
         const val CHANNEL_COOLING = "cooling"
+        const val CHANNEL_VIDEOS = "videos"
         const val CHANNEL_MAINTENANCE = "maintenance"
     }
 }

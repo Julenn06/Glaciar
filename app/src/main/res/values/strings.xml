@@ -381,6 +381,63 @@
     <string name="cooling_refresh_ignored">60 Hz was requested, but the screen is still at %1$d Hz</string>
     <string name="cooling_lost">Shizuku stopped, so cool mode ended.</string>
     <string name="extra_google">Optional Google app</string>
+    <string name="junk_old_download">Downloads older than 6 months</string>
+    <string name="tool_videos">Compress videos</string>
+    <string name="tool_videos_text">The same video taking much less space</string>
+    <string name="tool_review">Photo review</string>
+    <string name="tool_review_text">Go through your photos one by one</string>
+    <string name="videos_compress">Compress</string>
+    <string name="videos_checking">Checking video %1$d of %2$d</string>
+    <string name="videos_failed">The videos could not be read</string>
+    <string name="videos_none">No video would be much smaller at this size.</string>
+    <string name="videos_could_free">They could take less space, roughly</string>
+    <string name="videos_text">Uses a more efficient format (HEVC) with a barely visible loss. Hold a video to watch it.</string>
+    <string name="videos_estimate">It would take about %1$s</string>
+    <string name="videos_facts">%1$dp · %2$s</string>
+    <string name="videos_size_original">Same</string>
+    <string name="videos_size_full_hd">Full HD</string>
+    <string name="videos_size_hd">HD</string>
+    <string name="videos_confirm">A copy is created next to each one and checked. The originals are not touched: when it finishes you decide what to do with them. You can leave the app meanwhile.</string>
+    <string name="videos_working">Compressing %1$d of %2$d</string>
+    <string name="videos_working_text">It stops by itself if the phone gets hot or the battery is low.</string>
+    <string name="videos_stop">Stop</string>
+    <string name="videos_finished">Videos compressed</string>
+    <string name="videos_done">Compressed</string>
+    <string name="videos_kept">Left as they were</string>
+    <string name="videos_before_after">From %1$s to %2$s. Tap to watch the copy.</string>
+    <string name="videos_originals">Space is freed when you remove the originals, which are still on your phone. Watch the copies first.</string>
+    <string name="videos_trash_action">Move originals to the trash</string>
+    <string name="videos_trash_text">The copies stay. You can restore the originals for 30 days, and until then they still take up space. To free it now, empty the trash in Clean → Files.</string>
+    <string name="videos_not_replaced">No original was moved</string>
+    <string name="videos_close">Back to the list</string>
+    <string name="videos_nothing">No video was compressed</string>
+    <string name="videos_kept_gain">It would not be much smaller</string>
+    <string name="videos_kept_color">The phone cannot keep its HDR color</string>
+    <string name="videos_kept_error">The phone could not convert this video</string>
+    <string name="videos_kept_broken">The copy did not match the original and was discarded</string>
+    <string name="videos_stop_hot">Stopped because the phone was getting hot. What was compressed is kept.</string>
+    <string name="videos_stop_battery">Stopped because the battery is low. What was compressed is kept.</string>
+    <string name="videos_stop_space">Stopped because there is no room for the next copy.</string>
+    <string name="videos_stop_time">Stopped because Android limits this work to a few hours. What was compressed is kept; open Glaciar to carry on with the rest.</string>
+    <string name="videos_stop_user">Stopped. What was compressed is kept.</string>
+    <string name="review_text">Pick a month. Swipe right to keep and left to drop; nothing goes to the trash until you confirm at the end.</string>
+    <string name="review_empty">There are no photos on this phone.</string>
+    <string name="review_done">Reviewed</string>
+    <string name="review_position">%1$d of %2$d</string>
+    <string name="review_drop">Drop</string>
+    <string name="review_keep">Keep</string>
+    <string name="review_undo">Undo</string>
+    <string name="review_hint">Tap the photo to open it.</string>
+    <string name="review_all_kept">Month reviewed: all of them stay</string>
+    <string name="review_finish">Finish</string>
+    <string name="review_discard">Drop none</string>
+    <string name="review_rejected">Android did not move all the photos.</string>
+    <string name="videos_confirm_place">Android will now ask about your photos and videos: choose “Allow all”. It is only needed to keep the place where it was recorded in the copy; without it, the copy will not have it.</string>
+    <string name="trash_until">Android deletes it on %1$s</string>
+    <string name="videos_paired_text">The originals take up %1$s. If you like the copies, they are no longer needed.</string>
+    <string name="videos_kept_read">The phone could not read this video</string>
+    <string name="videos_kept_save">The copy could not be saved</string>
+    <string name="videos_candidates_title">Can be compressed</string>
     <string name="open_settings">Open settings</string>
     <string name="degrees">%1$.1f °C</string>
     <string name="days_short">%1$s d</string>
@@ -617,6 +674,66 @@
     <plurals name="history_photos">
         <item quantity="one">%1$d photo moved to trash, %2$s</item>
         <item quantity="other">%1$d photos moved to trash, %2$s</item>
+    </plurals>
+    <plurals name="videos_selected">
+        <item quantity="one">%1$d video · about %2$s less</item>
+        <item quantity="other">%1$d videos · about %2$s less</item>
+    </plurals>
+    <plurals name="videos_candidates">
+        <item quantity="one">in %1$d video</item>
+        <item quantity="other">in %1$d videos</item>
+    </plurals>
+    <plurals name="videos_confirm_title">
+        <item quantity="one">Compress %1$d video?</item>
+        <item quantity="other">Compress %1$d videos?</item>
+    </plurals>
+    <plurals name="videos_trash_title">
+        <item quantity="one">Move %1$d original to the trash?</item>
+        <item quantity="other">Move %1$d originals to the trash?</item>
+    </plurals>
+    <plurals name="videos_smaller">
+        <item quantity="one">less than its original</item>
+        <item quantity="other">less than the %1$d originals</item>
+    </plurals>
+    <plurals name="videos_replaced">
+        <item quantity="one">%1$d original in the trash</item>
+        <item quantity="other">%1$d originals in the trash</item>
+    </plurals>
+    <plurals name="videos_result">
+        <item quantity="one">%1$d video takes %2$s less. The original stays until you decide.</item>
+        <item quantity="other">%1$d videos take %2$s less. The originals stay until you decide.</item>
+    </plurals>
+    <plurals name="history_videos">
+        <item quantity="one">%1$d video compressed: takes %2$s less</item>
+        <item quantity="other">%1$d videos compressed: take %2$s less</item>
+    </plurals>
+    <plurals name="review_photos">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <plurals name="review_left">
+        <item quantity="one">%1$d photo left to see</item>
+        <item quantity="other">%1$d photos left to see</item>
+    </plurals>
+    <plurals name="review_continue">
+        <item quantity="one">Continue: %1$d left</item>
+        <item quantity="other">Continue: %1$d left</item>
+    </plurals>
+    <plurals name="videos_trash_orphans">
+        <item quantity="one">%1$d original stays because it is gone or its copy has changed.</item>
+        <item quantity="other">%1$d originals stay because they are gone or their copies have changed.</item>
+    </plurals>
+    <plurals name="videos_paired">
+        <item quantity="one">%1$d video already has its light copy</item>
+        <item quantity="other">%1$d videos already have their light copies</item>
+    </plurals>
+    <plurals name="videos_unreadable">
+        <item quantity="one">%1$d video could not be read.</item>
+        <item quantity="other">%1$d videos could not be read.</item>
+    </plurals>
+    <plurals name="review_missed">
+        <item quantity="one">%1$d photo was not moved and will show up again.</item>
+        <item quantity="other">%1$d photos were not moved and will show up again.</item>
     </plurals>
     <plurals name="files_count">
         <item quantity="one">%1$d file</item>

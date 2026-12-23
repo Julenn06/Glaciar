@@ -44,3 +44,11 @@
 - **Apps de fábrica:** Android 17 solo deja quitarlas a root (`only root can delete system app for a particular user`). Glaciar no busca atajos: ofrece desactivarlas. Solo ofrece quitarlas en Android 16 o anterior, o con Shizuku en modo root.
 - **Acciones en grupo:** se comprueba cada app por separado justo antes de actuar; una que falla o está protegida no detiene a las demás y se cuenta como no hecha.
 - **Guardar APK:** copia solo los archivos de instalación que Android deja leer a cualquier app, en Descargas/Glaciar. No incluye datos.
+
+## Fotos y vídeos (0.7.0)
+- **El original no se toca al comprimir.** La copia se compara con él (duración, tamaño de imagen, audio, HDR y la propia imagen en tres puntos) antes de llegar a la galería. Si algo no cuadra, se descarta y se dice.
+- **Quitar originales** es una acción aparte, va a la papelera y solo incluye los que conservan su copia entera; se comprueba al preguntar y otra vez al enviar.
+- **Parejas anotadas** (`CopyRecord`): al guardar una copia se apunta qué original es el suyo y cuánto ocupan los dos. Ni el nombre ni la duración lo prueban: WhatsApp numera igual los vídeos de dos cuentas. Si la copia está en la papelera, o cualquiera de los dos ha cambiado, el original no se ofrece.
+- **Vídeos con varios idiomas o subtítulos** no se ofrecen: al convertirlos se perderían.
+- **Lugar de grabación:** Android lo oculta sin `ACCESS_MEDIA_LOCATION`. Se pide solo al comprimir, se usa solo para copiarlo y, sin él, se avisa de que la copia no lo tendrá.
+- **Repaso de fotos:** nada va a la papelera hasta el resumen final. Lo descartado y no enviado vuelve a salir la próxima vez, y también las fotos antiguas que lleguen después de repasar un mes.

@@ -27,3 +27,13 @@
   releer `dumpsys package dexopt`. Con `-m speed` sí compila siempre (Signal: 14,7 s y 184 MB de código compilado).
 - Si muere el servidor de Shizuku, el proceso del servicio de usuario sigue vivo y su binder responde. Si muere la app,
   Shizuku llama a `destroy()`; si mueren los dos, solo se entera quien haya hecho `linkToDeath` sobre la app.
+- Android 17 guarda la papelera en `/storage/emulated/0/.trash-storage/<carpeta>/.trashed-<caducidad>-<nombre>`; antes se
+  quedaba en la misma carpeta. `find` desde `adb` no la enseña; con acceso a todos los archivos sí se ve.
+- Media3 Transformer con respaldo baja la resolución sin avisar si el codificador no admite la pedida: hay que preguntar
+  antes a `MediaCodecList` y comprobar después el tamaño del resultado.
+- `ServiceCompat.startForeground` descarta en silencio el tipo `mediaProcessing` y Android responde «Starting FGS with type
+  none»: hay que llamar a `Service.startForeground`. Su límite se prueba con `device_config put activity_manager
+  media_processing_fgs_timeout_duration 6000`; solo cuenta con la app en segundo plano.
+- `continue` o `return@key` dentro de un bucle con `key` en Compose genera código que D8 no puede leer («Could not parse code»).
+- Android lee el lugar de un vídeo del átomo `©xyz`, no de `loci` (el que escribe ffmpeg en MP4), y lo borra al leer si no se
+  tiene `ACCESS_MEDIA_LOCATION` y se pide el archivo con `MediaStore.setRequireOriginal`.

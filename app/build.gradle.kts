@@ -21,8 +21,8 @@ android {
         // Android 13: RuntimeShader (AGSL) y refracción real del vidrio sin rutas alternativas.
         minSdk = 33
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.6.0"
+        versionCode = 8
+        versionName = "0.7.0"
     }
 
     signingConfigs {
@@ -95,6 +95,9 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.okhttp)
+    implementation(libs.androidx.media3.transformer)
+    implementation(libs.androidx.media3.effect)
+    implementation(libs.androidx.media3.container)
     implementation(libs.backdrop)
     implementation(libs.kyant.shapes)
     implementation(libs.kotlinx.serialization.json)

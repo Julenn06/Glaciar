@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.IntentSender
 import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
@@ -33,8 +34,8 @@ data class Photo(val id: Long, val name: String, val takenAt: Long, val bytes: L
 class PhotosRepository(context: Context, private val dao: GlaciarDao, private val io: CoroutineDispatcher) {
     private val resolver = context.contentResolver
     private val parallel = io.limitedParallelism(4)
-    private val thumbnails = object : LruCache<Long, ImageBitmap>(32 * 1024) {
-        override fun sizeOf(key: Long, value: ImageBitmap) = value.width * value.height * 4 / 1024
+    private val thumbnails = object : LruCache<Uri, ImageBitmap>(32 * 1024) {
+        override fun sizeOf(key: Uri, value: ImageBitmap) = value.width * value.height * 4 / 1024
     }
 
     suspend fun load(): List<Photo> = query(MediaStore.MATCH_EXCLUDE)
@@ -58,10 +59,21 @@ class PhotosRepository(context: Context, private val dao: GlaciarDao, private va
         }
     }
 
-    fun cachedThumbnail(photo: Photo): ImageBitmap? = thumbnails[photo.id]
+    fun cachedThumbnail(uri: Uri): ImageBitmap? = thumbnails[uri]
 
-    suspend fun thumbnail(photo: Photo): ImageBitmap? = cachedThumbnail(photo) ?: withContext(parallel) {
-        runCatching { resolver.loadThumbnail(photo.uri, Size(256, 256), null).asImageBitmap() }.getOrNull()?.also { thumbnails.put(photo.id, it) }
+    /** De una foto o de un vídeo. */
+    suspend fun thumbnail(uri: Uri): ImageBitmap? = cachedThumbnail(uri) ?: withContext(parallel) {
+        runCatching { resolver.loadThumbnail(uri, Size(256, 256), null).asImageBitmap() }.getOrNull()?.also { thumbnails.put(uri, it) }
+    }
+
+    /** La foto a tamaño de pantalla: entera, una de 200 Mpx ocuparía 800 MB de memoria. */
+    suspend fun picture(uri: Uri): ImageBitmap? = withContext(parallel) {
+        runCatching {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+                val scale = SCREEN_SIDE / maxOf(info.size.width, info.size.height).toFloat()
+                if (scale < 1) decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+            }.asImageBitmap()
+        }.getOrNull()
     }
 
     /** Grupos de tomas casi iguales. Las capturas quedan fuera: dos chats distintos se parecen demasiado. */
@@ -105,5 +117,6 @@ class PhotosRepository(context: Context, private val dao: GlaciarDao, private va
     companion object {
         /** Android rechaza peticiones con más elementos. */
         const val MAX_REQUEST = 2_000
+        private const val SCREEN_SIDE = 1_600
     }
 }

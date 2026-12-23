@@ -114,6 +114,7 @@ class FilesRepository(private val context: Context, private val dao: GlaciarDao,
                 .forEach { identical -> JunkRules.duplicates(identical).forEach { junk[it.file.path] = it } }
         }
         JunkRules.large(files, junk.values.toList()).forEach { junk[it.file.path] = it }
+        JunkRules.oldDownloads(files, junk.values.toList(), "$rootPath/Download", now).forEach { junk[it.file.path] = it }
         FileScan(junk.values.sortedByDescending { it.file.size }, files.size)
     }
 

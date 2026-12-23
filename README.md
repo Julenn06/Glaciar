@@ -15,7 +15,7 @@ normal y resplandor alpino si se calienta.
 | Inicio | Puesta a punto en un toque | Enseña qué va a hacer, deja quitar pasos y mide el resultado |
 | Limpiar | Cachés de todas las apps | El mecanismo del propio Android (`trim-caches`) |
 | | Memoria | Cierra apps en segundo plano y cuenta solo la RAM física que ocupaban |
-| | Archivos | Instaladores sobrantes, duplicados byte a byte, temporales y archivos enormes |
+| | Archivos | Instaladores sobrantes, duplicados byte a byte, descargas viejas, temporales, archivos enormes y papelera |
 | Apps | Todas, sin usar, de fábrica y quitadas | Desinstala, archiva, desactiva o limita, de una en una o varias a la vez, y comprueba el estado después |
 | | Ficha de cada app | Versión, quién la instaló, tamaño, permisos de segundo plano, guardar su APK y compilarla |
 | Frío | Sensores en vivo y modo frío | 60 Hz, ahorro de batería y cierre de lo que gasta CPU; lo restaura todo al terminar |
@@ -24,6 +24,8 @@ normal y resplandor alpino si se calienta.
 | Herramientas | Batería | Salud estimada, ciclos, vatios en directo, consumo por app y cuánto descansa el móvil |
 | | Mapa de archivos | Qué ocupa el espacio por tipo y carpeta a carpeta, con buscador |
 | | Fotos repetidas | Tomas casi iguales y capturas viejas, a la papelera y recuperables durante 30 días |
+| | Repaso de fotos | Mes a mes, foto a foto: derecha se queda, izquierda sobra. Se confirma al final y se puede seguir otro día |
+| | Comprimir vídeos | Los pasa a HEVC conservando fecha, lugar y audio. Comprueba cada copia y el original solo se quita si lo pides |
 | | WhatsApp | Vídeos, fotos, audios y estados por antigüedad; nunca mensajes ni copias de seguridad |
 | | Restos de apps | Carpetas de apps ya desinstaladas y carpetas vacías |
 | | Privacidad | Qué apps tienen cámara, micrófono, ubicación, SMS… y cuándo los usaron; accesos especiales |
@@ -63,6 +65,6 @@ Hace falta JDK 21 y el SDK de Android 37. Más detalles en [docs/ARCHITECTURE.md
 ## Licencias de terceros
 
 Google Sans Flex (SIL OFL 1.1, texto en `licencias/`), Shizuku API (MIT), Backdrop y Shapes de Kyant, OkHttp,
-AndroidX y Kotlin (Apache 2.0).
+AndroidX (incluida Media3) y Kotlin (Apache 2.0).
 
 Proyecto personal e independiente, sin relación con Xiaomi.

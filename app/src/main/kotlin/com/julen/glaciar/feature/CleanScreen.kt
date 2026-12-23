@@ -90,7 +90,7 @@ data class CleanState(
 class CleanViewModel(private val container: AppContainer) : ViewModel() {
     val state = MutableStateFlow(CleanState())
 
-    fun refresh() = viewModelScope.launch {
+    fun refresh() = viewModelScope.launch(container.onError) {
         val apps = container.apps.load()
         val total = container.cleaner.totalCache()
         val memory = container.cleaner.memoryByUid().orEmpty()
@@ -104,8 +104,12 @@ class CleanViewModel(private val container: AppContainer) : ViewModel() {
         if (state.value.trimming) return
         state.update { it.copy(trimming = true, cacheResult = null) }
         container.scope.launch {
-            val result = container.cleaner.trimCaches()
-            state.update { it.copy(trimming = false, cacheResult = result) }
+            try {
+                val result = container.cleaner.trimCaches()
+                state.update { it.copy(cacheResult = result) }
+            } finally {
+                state.update { it.copy(trimming = false) }
+            }
             refresh()
         }
     }
@@ -117,8 +121,12 @@ class CleanViewModel(private val container: AppContainer) : ViewModel() {
         if (state.value.closing || targets.isEmpty()) return
         state.update { it.copy(closing = true, memoryResult = null) }
         container.scope.launch {
-            val result = container.cleaner.closeBackground(targets)
-            state.update { it.copy(closing = false, memoryResult = result) }
+            try {
+                val result = container.cleaner.closeBackground(targets)
+                state.update { it.copy(memoryResult = result) }
+            } finally {
+                state.update { it.copy(closing = false) }
+            }
             refresh()
         }
     }
@@ -126,9 +134,13 @@ class CleanViewModel(private val container: AppContainer) : ViewModel() {
     fun scan() {
         if (state.value.scanning != null) return
         state.update { it.copy(scanning = 0, scan = null, fileResult = null) }
-        viewModelScope.launch {
-            val scan = container.files.scan { n -> state.update { it.copy(scanning = n) } }
-            state.update { it.copy(scanning = null, scan = scan, selected = scan.junk.filter(JunkFile::preselected).map { j -> j.file.path }.toSet()) }
+        viewModelScope.launch(container.onError) {
+            try {
+                val scan = container.files.scan { n -> state.update { it.copy(scanning = n) } }
+                state.update { it.copy(scan = scan, selected = scan.junk.filter(JunkFile::preselected).map { j -> j.file.path }.toSet()) }
+            } finally {
+                state.update { it.copy(scanning = null) }
+            }
         }
     }
 
@@ -140,10 +152,16 @@ class CleanViewModel(private val container: AppContainer) : ViewModel() {
         if (state.value.deleting || targets.isEmpty()) return
         state.update { it.copy(deleting = true) }
         container.scope.launch {
-            val result = container.files.delete(targets)
-            state.update { it.copy(deleting = false) }
-            val again = container.files.scan { }
-            state.update { it.copy(scan = again, fileResult = result, selected = emptySet()) }
+            try {
+                val done = container.files.delete(targets)
+                // Lo borrado desaparece al momento; una copia cuyo original ya no está deja de proponerse.
+                state.update { s ->
+                    val left = s.scan?.junk.orEmpty().filter { it.file.path !in done.paths && it.keeper?.path !in done.paths }
+                    s.copy(scan = s.scan?.copy(junk = left), fileResult = done.result, selected = emptySet())
+                }
+            } finally {
+                state.update { it.copy(deleting = false) }
+            }
         }
     }
 
@@ -230,7 +248,7 @@ private fun LazyListScope.memory(state: CleanState, vm: CleanViewModel, containe
             ResultLine(state.memoryResult?.let { if (it.ok) pluralStringResource(R.plurals.result_memory, it.count, it.count, bytes(it.freedBytes)) else stringResource(R.string.result_memory_failed) })
             if (chosen.isNotEmpty() || state.closing) {
                 Spacer(Modifier.height(16.dp))
-                GlassButton(stringResource(R.string.memory_action, bytes(chosen.sumOf { it.second.privateBytes })), vm::close, Modifier.fillMaxWidth(), busy = state.closing)
+                GlassButton(stringResource(R.string.memory_action, bytes(chosen.distinctBy { it.first.uid }.sumOf { it.second.privateBytes })), vm::close, Modifier.fillMaxWidth(), busy = state.closing)
             }
         }
     }

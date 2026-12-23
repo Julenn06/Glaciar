@@ -51,6 +51,9 @@ data class TuneState(
     val states: Map<TweakId, TweakState>? = null,
     val busy: Boolean = false,
     val applied: Int? = null,
+    val undoFailed: Boolean = false,
+    /** Shizuku está listo pero no se han podido leer los ajustes. */
+    val unreadable: Boolean = false,
     /** Apps que se usan de verdad y siguen sin compilar; null mientras se consulta. */
     val slowApps: List<String>? = null,
     val compiling: Pair<Int, Int>? = null,
@@ -64,9 +67,9 @@ class TuneViewModel(private val container: AppContainer) : ViewModel() {
     val ours = container.tweaks.changedByUs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     private var compileJob: Job? = null
 
-    fun refresh() = viewModelScope.launch {
+    fun refresh() = viewModelScope.launch(container.onError) {
         val states = container.tweaks.states()
-        state.update { it.copy(states = states) }
+        state.update { it.copy(states = states ?: it.states, unreadable = states == null) }
         if (state.value.compiling == null) loadSlowApps()
     }
 
@@ -77,16 +80,27 @@ class TuneViewModel(private val container: AppContainer) : ViewModel() {
         state.update { it.copy(slowApps = used.map { a -> a.packageName }) }
     }
 
-    fun apply(tweaks: List<Tweak>) = change { container.tweaks.apply(tweaks) }
-    fun undo(id: TweakId) = change { container.tweaks.undo(id); null }
+    fun apply(tweaks: List<Tweak>) = change {
+        val count = container.tweaks.apply(tweaks)
+        state.update { it.copy(applied = count) }
+    }
 
-    private fun change(block: suspend () -> Int?) {
+    fun undo(id: TweakId) = change {
+        val ok = container.tweaks.undo(id)
+        state.update { it.copy(undoFailed = !ok) }
+    }
+
+    private fun change(block: suspend () -> Unit) {
         if (state.value.busy) return
-        state.update { it.copy(busy = true, applied = null) }
+        state.update { it.copy(busy = true, applied = null, undoFailed = false) }
         container.scope.launch {
-            val count = block()
-            val states = container.tweaks.states()
-            state.update { it.copy(busy = false, applied = count, states = states) }
+            try {
+                block()
+                val states = container.tweaks.states()
+                state.update { it.copy(states = states ?: it.states) }
+            } finally {
+                state.update { it.copy(busy = false) }
+            }
         }
     }
 
@@ -119,7 +133,17 @@ fun TuneScreen(container: AppContainer) {
     LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("title") { ScreenTitle(stringResource(R.string.tab_tune)) }
         if (access != Access.READY) { item("access") { AccessCard(container, access) }; return@LazyColumn }
-        val states = state.states ?: return@LazyColumn
+        val states = state.states
+        if (states == null) {
+            if (state.unreadable) item("unreadable") {
+                Panel {
+                    Hint(stringResource(R.string.tweaks_unreadable))
+                    Spacer(Modifier.height(14.dp))
+                    SoftButton(stringResource(R.string.retry), { vm.refresh() })
+                }
+            }
+            return@LazyColumn
+        }
         val pending = Tweaks.all.filter { it.recommended && states[it.id] == TweakState.NOT_APPLIED }
         item("auto") {
             Panel {
@@ -129,7 +153,13 @@ fun TuneScreen(container: AppContainer) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Hint(stringResource(if (pending.isEmpty()) R.string.tweaks_all_done_text else R.string.tweaks_pending_text))
-                ResultLine(state.applied?.let { pluralStringResource(R.plurals.result_tweaks, it, it) })
+                ResultLine(
+                    when (val n = state.applied) {
+                        null -> if (state.undoFailed) stringResource(R.string.undo_failed) else null
+                        0 -> stringResource(R.string.tweaks_failed)
+                        else -> pluralStringResource(R.plurals.result_tweaks, n, n)
+                    },
+                )
                 if (pending.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
                     GlassButton(stringResource(R.string.tweaks_apply_all), { vm.apply(pending) }, Modifier.fillMaxWidth(), busy = state.busy)

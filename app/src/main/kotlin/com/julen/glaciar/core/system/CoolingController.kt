@@ -10,14 +10,12 @@ import com.julen.glaciar.core.shizuku.Privileged
 import com.julen.glaciar.domain.CoolingPolicy
 import com.julen.glaciar.domain.SettingsAllowList
 import com.julen.glaciar.domain.SettingsTable
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,6 +30,8 @@ data class CoolingSession(
     val samples: List<Float>,
     /** Solo las medidas cuyo efecto se ha comprobado. */
     val actions: Set<CoolingAction>,
+    /** El ahorro de batería ya estaba puesto: ni se activa ni se quita al terminar. */
+    val alreadySaving: Boolean = false,
 )
 
 /**
@@ -45,26 +45,34 @@ class CoolingController(
     private val cleaner: Cleaner,
     private val monitor: DeviceMonitor,
     private val dao: GlaciarDao,
-    private val scope: CoroutineScope,
 ) {
     private val _session = MutableStateFlow<CoolingSession?>(null)
     val session: StateFlow<CoolingSession?> = _session.asStateFlow()
     private val lock = Mutex()
+
+    private val _failed = MutableStateFlow(false)
+    /** El último intento no pudo aplicar ninguna medida. Sin medidas no hay sesión: no se finge que está enfriando. */
+    val failed: StateFlow<Boolean> = _failed.asStateFlow()
 
     /** Arranca el servicio en primer plano, que es quien ejecuta [run]. */
     fun start(stopPackages: List<String> = emptyList()) = CoolingService.start(context, stopPackages)
     fun stop() = CoolingService.stop(context)
 
     /** Aplica las medidas y vigila hasta alcanzar el objetivo o agotar el tiempo. Cancelarla también restaura. */
-    suspend fun run(stopPackages: List<String>) = lock.withLock {
+    suspend fun run(stopPackages: List<String>): Unit = lock.withLock {
+        _failed.value = false
+        if (!privileged.awaitReady(READY_MS)) { _failed.value = true; return }
         val startStats = monitor.readStats()
         val now = System.currentTimeMillis()
         val target = startStats.batteryTemperature?.let(CoolingPolicy::target)
-        _session.value = CoolingSession(now, now + CoolingPolicy.MAX_MINUTES * 60_000L, startStats.batteryTemperature, target, emptyList(), emptySet())
+        _session.value = CoolingSession(now, now + CoolingPolicy.MAX_MINUTES * 60_000L, startStats.batteryTemperature, target, emptyList(), emptySet(), startStats.powerSave)
+        // Red de seguridad anterior al primer cambio: si el proceso muere, la tarea restaura igualmente.
+        CoolingRestoreWorker.schedule(context)
         try {
             // Por si una sesión anterior murió sin poder deshacer sus cambios.
             restoreSettings()
             applyMeasures(stopPackages, startStats.powerSave)
+            if (_session.value?.actions.isNullOrEmpty()) { _failed.value = true; return }
             while (System.currentTimeMillis() < (_session.value?.endsAt ?: 0)) {
                 monitor.readStats().batteryTemperature?.let { t -> _session.update { it?.copy(samples = (it.samples + t).takeLast(MAX_SAMPLES)) } }
                 val current = _session.value ?: break
@@ -73,10 +81,10 @@ class CoolingController(
             }
         } finally {
             withContext(NonCancellable) {
-                restoreSettings()
+                if (restoreSettings()) CoolingRestoreWorker.cancel(context)
                 val end = monitor.readStats().batteryTemperature
                 val start = startStats.batteryTemperature
-                if (start != null && end != null) {
+                if (!_failed.value && start != null && end != null) {
                     // Décimas de grado: bytes = inicio, count = final.
                     dao.addHistory(HistoryEntry(at = System.currentTimeMillis(), kind = HistoryKind.COOLING.name, bytes = (start * 10).toLong(), count = (end * 10).toInt()))
                 }
@@ -108,20 +116,28 @@ class CoolingController(
 
     private fun mark(action: CoolingAction) = _session.update { it?.copy(actions = it.actions + action) }
 
-    private suspend fun restoreSettings() {
-        if (dao.saved(SCOPE).isNotEmpty()) writer.restore(SCOPE)
-        if (dao.saved(SCOPE_POWER).isNotEmpty() && privileged.onSystem(Op.POWER_SAVE_OFF).ok) dao.forget(SCOPE_POWER)
+    /** @return true si no queda nada por devolver. */
+    private suspend fun restoreSettings(): Boolean {
+        val settings = dao.saved(SCOPE).isEmpty() || writer.restore(SCOPE)
+        val power = dao.saved(SCOPE_POWER).isEmpty() || privileged.onSystem(Op.POWER_SAVE_OFF).ok.also { if (it) dao.forget(SCOPE_POWER) }
+        return settings && power
     }
 
-    /** Al abrir la app: si Android mató el servicio a medias, devuelve los ajustes que quedaron cambiados. */
-    fun recoverIfNeeded() {
-        scope.launch { if (_session.value == null && !lock.isLocked) lock.withLock { restoreSettings() } }
+    /** Si Android mató el servicio a medias, devuelve los ajustes que quedaron cambiados. Con una sesión en marcha no hace nada. */
+    suspend fun recover(): Boolean {
+        if (!lock.tryLock()) return true
+        return try {
+            withContext(NonCancellable) { restoreSettings() }.also { if (it) CoolingRestoreWorker.cancel(context) }
+        } finally {
+            lock.unlock()
+        }
     }
 
     private companion object {
         const val SCOPE = "cooling"
         const val SCOPE_POWER = "cooling_power"
         const val SAMPLE_MS = 5_000L
+        const val READY_MS = 4_000L
         const val MAX_SAMPLES = 400
     }
 }

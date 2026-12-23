@@ -4,6 +4,10 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.widget.Toast
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -21,6 +25,7 @@ import com.julen.glaciar.core.system.Optimizer
 import com.julen.glaciar.core.system.SettingsWriter
 import com.julen.glaciar.core.system.TweaksRepository
 import com.julen.glaciar.core.update.Updater
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +36,12 @@ import kotlinx.coroutines.launch
 
 /** Grafo de dependencias, a mano: es pequeño y así el arranque no paga un framework. */
 class AppContainer(context: Context) {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Un fallo inesperado se registra y se cuenta; no cierra la app ni se hace pasar por un éxito. */
+    val onError = CoroutineExceptionHandler { _, error ->
+        Log.e("Glaciar", "Operación interrumpida", error)
+        Handler(Looper.getMainLooper()).post { Toast.makeText(context, R.string.unexpected_error, Toast.LENGTH_LONG).show() }
+    }
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + onError)
     private val io = Dispatchers.IO
     val dao by lazy { GlaciarDatabase.open(context).dao() }
     val preferences = Preferences(context)
@@ -43,7 +53,7 @@ class AppContainer(context: Context) {
     val files by lazy { FilesRepository(context, dao, io) }
     private val writer by lazy { SettingsWriter(privileged, dao) }
     val tweaks by lazy { TweaksRepository(privileged, writer, dao) }
-    val cooling by lazy { CoolingController(context, privileged, writer, cleaner, monitor, dao, scope) }
+    val cooling by lazy { CoolingController(context, privileged, writer, cleaner, monitor, dao) }
     val optimizer by lazy { Optimizer(privileged, apps, cleaner, tweaks) }
     val updater by lazy { Updater(context, preferences, io, scope) }
 }
@@ -64,7 +74,7 @@ class GlaciarApp : Application() {
         container.shizuku.start()
         container.scope.launch {
             container.shizuku.state.map { it is ShizukuState.Ready }.distinctUntilChanged().filter { it }
-                .collect { container.cooling.recoverIfNeeded() }
+                .collect { container.cooling.recover() }
         }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {

@@ -47,7 +47,8 @@ object BackgroundPolicy {
     fun closable(apps: List<AppInfo>, memory: Map<Int, AppMemory>, now: Long, roles: ActiveRoles): List<Pair<AppInfo, AppMemory>> =
         apps.mapNotNull { app ->
             val mem = memory[app.uid] ?: return@mapNotNull null
-            val recent = app.lastUsed != null && now - app.lastUsed < RECENT_MS
+            // Sin dato de uso no se sabe si acaba de usarse: no se ofrece.
+            val recent = app.lastUsed == null || now - app.lastUsed < RECENT_MS
             if (app.isSystem || recent || mem.privateBytes < MIN_BYTES || app.packageName in roles.packages ||
                 ProtectedPackages.isProtected(app.packageName)
             ) null else app to mem

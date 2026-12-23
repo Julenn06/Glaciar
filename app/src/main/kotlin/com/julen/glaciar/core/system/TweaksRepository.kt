@@ -5,6 +5,9 @@ import com.julen.glaciar.core.data.HistoryEntry
 import com.julen.glaciar.core.data.HistoryKind
 import com.julen.glaciar.core.data.SavedSetting
 import com.julen.glaciar.core.shizuku.Privileged
+import com.julen.glaciar.domain.OriginalSetting
+import com.julen.glaciar.domain.OriginalStore
+import com.julen.glaciar.domain.ReversibleSettings
 import com.julen.glaciar.domain.SettingKey
 import com.julen.glaciar.domain.SettingsTable
 import com.julen.glaciar.domain.Tweak
@@ -16,29 +19,24 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
-/** Guarda el valor original antes de escribir, escribe y vuelve a leer. Sirve a los ajustes y al modo frío. */
-class SettingsWriter(private val privileged: Privileged, private val dao: GlaciarDao) {
-    suspend fun apply(scope: String, values: List<Pair<SettingKey, String>>, current: Map<SettingKey, String?>): Boolean = withContext(NonCancellable) {
-        var ok = true
-        for ((index, entry) in values.withIndex()) {
-            val (key, value) = entry
-            if (current[key] == value) continue
-            dao.saveOriginal(SavedSetting(scope, key.table.id, key.name, current[key], index))
-            ok = privileged.writeSetting(key, value).ok && ok
-        }
-        ok
-    }
+/** Conecta [ReversibleSettings] con Shizuku y Room. No cancelable: un cambio a medias tiene que poder terminar o volver. */
+class SettingsWriter(privileged: Privileged, private val dao: GlaciarDao) {
+    private val settings = ReversibleSettings(
+        port = { key, value -> privileged.writeSetting(key, value).ok },
+        store = object : OriginalStore {
+            override suspend fun save(scope: String, position: Int, original: OriginalSetting) =
+                dao.saveOriginal(SavedSetting(scope, original.key.table.id, original.key.name, original.value, position))
+            override suspend fun saved(scope: String) = dao.saved(scope).map { s ->
+                OriginalSetting(SettingKey(SettingsTable.entries.first { it.id == s.keyTable }, s.name), s.value)
+            }
+            override suspend fun forget(scope: String) = dao.forget(scope)
+        },
+    )
 
-    /** Devuelve cada ajuste a su valor original, en orden inverso. Si algo falla se conserva para reintentarlo. */
-    suspend fun restore(scope: String): Boolean = withContext(NonCancellable) {
-        val saved = dao.saved(scope)
-        val ok = saved.asReversed().map { s ->
-            val table = SettingsTable.entries.first { it.id == s.keyTable }
-            privileged.writeSetting(SettingKey(table, s.name), s.value).ok
-        }.all { it }
-        if (ok) dao.forget(scope)
-        ok
-    }
+    suspend fun apply(scope: String, values: List<Pair<SettingKey, String>>, current: Map<SettingKey, String?>): Boolean =
+        withContext(NonCancellable) { settings.apply(scope, values, current) }
+
+    suspend fun restore(scope: String): Boolean = withContext(NonCancellable) { settings.restore(scope) }
 }
 
 class TweaksRepository(private val privileged: Privileged, private val writer: SettingsWriter, private val dao: GlaciarDao) {
@@ -53,7 +51,7 @@ class TweaksRepository(private val privileged: Privileged, private val writer: S
     suspend fun apply(tweaks: List<Tweak>, automatic: Boolean = false): Int {
         val current = readAll() ?: return 0
         val pending = tweaks.filter { Tweaks.state(it, current) == TweakState.NOT_APPLIED }
-        pending.forEach { t -> writer.apply(t.id.scope, Tweaks.targetsFor(t, current).map { it.key to it.value }, current) }
+        pending.forEach { t -> writer.apply(t.id.scope, Tweaks.pendingTargets(t, current).map { it.key to it.value }, current) }
         val after = readAll() ?: return 0
         val done = pending.count { Tweaks.state(it, after) == TweakState.APPLIED }
         if (done > 0) dao.addHistory(HistoryEntry(at = System.currentTimeMillis(), kind = HistoryKind.TWEAKS.name, count = done, automatic = automatic))

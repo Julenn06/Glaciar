@@ -3,6 +3,8 @@ package com.julen.glaciar.core.shizuku
 import android.os.Bundle
 import android.os.Process
 import com.julen.glaciar.domain.SettingKey
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Resultado de una orden privilegiada. Que termine bien no prueba el efecto: quien la pide lo mide después. */
 data class OpResult(val ok: Boolean, val detail: String)
@@ -11,6 +13,9 @@ data class OpResult(val ok: Boolean, val detail: String)
 class Privileged(private val shizuku: ShizukuManager) {
     val state get() = shizuku.state
     val isReady: Boolean get() = shizuku.state.value is ShizukuState.Ready
+    /** En un proceso recién creado (botón rápido, tarea programada) Shizuku tarda un momento en conectar. */
+    suspend fun awaitReady(timeoutMs: Long): Boolean = withTimeoutOrNull(timeoutMs) { shizuku.state.first { it is ShizukuState.Ready } } != null
+
     private val user = Process.myUid() / 100_000
 
     suspend fun onPackage(op: Int, packageName: String): OpResult = shizuku.withService { it.packageOperation(op, packageName, user) }.toOp()

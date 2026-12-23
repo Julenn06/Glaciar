@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.core.app.NotificationCompat
@@ -119,6 +120,19 @@ class CoolingTile : TileService() {
     }
 
     override fun onClick() {
-        if (controller.session.value != null) controller.stop() else controller.start()
+        if (controller.session.value != null) { controller.stop(); return }
+        val container = (application as GlaciarApp).container
+        // Sin Shizuku no hay nada que activar: se abre la app, que explica cómo conectarlo.
+        container.scope.launch(Dispatchers.Main) { if (container.privileged.awaitReady(3_000)) controller.start() else openApp() }
+    }
+
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    private fun openApp() {
+        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startActivityAndCollapse(PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_IMMUTABLE))
+        } else {
+            @Suppress("DEPRECATION") startActivityAndCollapse(intent)
+        }
     }
 }

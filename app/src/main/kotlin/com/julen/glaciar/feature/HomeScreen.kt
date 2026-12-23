@@ -91,9 +91,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     fun analyze() {
         if (state.value.analyzing || state.value.running != null) return
         state.update { it.copy(analyzing = true, result = null) }
-        viewModelScope.launch {
-            val plan = container.optimizer.plan()
-            state.update { it.copy(analyzing = false, plan = plan) }
+        viewModelScope.launch(container.onError) {
+            try {
+                val plan = container.optimizer.plan()
+                state.update { it.copy(plan = plan) }
+            } finally {
+                state.update { it.copy(analyzing = false) }
+            }
         }
     }
 
@@ -103,8 +107,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         state.update { it.copy(running = steps.first(), result = null) }
         // En el ámbito del contenedor: salir de la pantalla no puede dejar la puesta a punto a medias.
         container.scope.launch {
-            val result = container.optimizer.run(plan, steps) { step -> state.update { it.copy(running = step) } }
-            state.update { it.copy(running = null, result = result, plan = container.optimizer.plan()) }
+            try {
+                val result = container.optimizer.run(plan, steps) { step -> state.update { it.copy(running = step) } }
+                val next = container.optimizer.plan()
+                state.update { it.copy(result = result, plan = next) }
+            } finally {
+                state.update { it.copy(running = null) }
+            }
         }
     }
 }

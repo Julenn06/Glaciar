@@ -63,12 +63,22 @@ object Tweaks {
         }
     }
 
-    /** Android guarda "0.5", "0.50" o nada según la versión: los números se comparan como números. */
+    /** Lo que falta por cambiar: lo que ya está bien no se toca ni se guarda para deshacerlo. */
+    fun pendingTargets(tweak: Tweak, current: Map<SettingKey, String?>): List<SettingTarget> =
+        targetsFor(tweak, current).filterNot { matches(it, current[it.key]) }
+
     private fun matches(target: SettingTarget, value: String?): Boolean {
         val effective = value ?: DEFAULTS[target.key.name] ?: return false
-        val a = effective.toFloatOrNull()
-        val b = target.value.toFloatOrNull()
-        return if (a != null && b != null) a == b else effective == target.value
+        // Quien tiene las animaciones a 0 (accesibilidad) ya va más rápido: subirlas a 0,5 sería empeorarlo.
+        if (target.key.name.endsWith("_scale")) return (effective.toFloatOrNull() ?: return false) <= target.value.toFloat()
+        return sameValue(effective, target.value)
+    }
+
+    /** Android guarda "0.5" o "0.50" según la versión: los números se comparan como números. */
+    fun sameValue(a: String?, b: String?): Boolean {
+        val x = a?.toFloatOrNull()
+        val y = b?.toFloatOrNull()
+        return if (x != null && y != null) x == y else a == b
     }
 
     /** Valor que aplica Android cuando la clave no existe (AOSP), solo donde es inequívoco. */
@@ -80,12 +90,13 @@ object Tweaks {
  * usarlo para cambiar otro ajuste del sistema.
  */
 object SettingsAllowList {
-    private val SCALE = Regex("^(0|0?\\.\\d{1,2}|[0-9]{1,2}(\\.\\d{1,2})?)$")
+    private val SCALE = Regex("^(\\d{1,2}(\\.\\d{1,8})?|\\.\\d{1,8})$")
     private val FLAG = Regex("^-?\\d{1,3}$")
     private val FREEZER = Regex("^(enabled|disabled|device_default)$")
     private val DNS_MODE = Regex("^(off|opportunistic|hostname)$")
-    private val HOST = Regex("^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$")
-    private val RATE = Regex("^\\d{1,3}(\\.\\d{1,4})?$")
+    private val HOST = Regex("^(?=.{4,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}$")
+    /** AOSP guarda tasas como "120.00001" o "Infinity" (sin límite): hay que poder devolverlas tal cual. */
+    private val RATE = Regex("^(\\d{1,3}(\\.\\d{1,8})?|Infinity)$")
 
     /** Tasa de refresco: AOSP usa `system/peak_refresh_rate`; HyperOS añade las suyas en `secure`. */
     val refreshKeys = listOf(

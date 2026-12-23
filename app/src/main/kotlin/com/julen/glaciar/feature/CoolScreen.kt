@@ -39,6 +39,7 @@ import com.julen.glaciar.ui.component.GlassButton
 import com.julen.glaciar.ui.component.Hint
 import com.julen.glaciar.ui.component.ListRow
 import com.julen.glaciar.ui.component.LocalScreenPadding
+import com.julen.glaciar.ui.component.ResultLine
 import com.julen.glaciar.ui.component.ScreenTitle
 import com.julen.glaciar.ui.component.SectionTitle
 import com.julen.glaciar.ui.component.TemperatureChart
@@ -97,6 +98,7 @@ fun CoolScreen(container: AppContainer) {
     val vm = viewModel { CoolViewModel(container) }
     val state by vm.state.collectAsStateWithLifecycle()
     val session by container.cooling.session.collectAsStateWithLifecycle()
+    val failed by container.cooling.failed.collectAsStateWithLifecycle()
     val access = rememberAccess(container)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(access, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.watch() } }
@@ -114,6 +116,7 @@ fun CoolScreen(container: AppContainer) {
                     Text(stringResource(R.string.cooling_title), style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(6.dp))
                     Hint(stringResource(R.string.cooling_text))
+                    ResultLine(if (failed) stringResource(R.string.cooling_failed) else null)
                     Spacer(Modifier.height(16.dp))
                     GlassButton(stringResource(R.string.cooling_start), { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.AcUnit)
                 } else {
@@ -123,7 +126,8 @@ fun CoolScreen(container: AppContainer) {
                     active.target?.let { Hint(stringResource(R.string.cooling_target, it)) }
                     Spacer(Modifier.height(8.dp))
                     active.actions.forEach { Text("· " + stringResource(it.text), style = MaterialTheme.typography.bodyMedium) }
-                    if (CoolingAction.POWER_SAVE !in active.actions && active.samples.size > 1) Hint(stringResource(R.string.cooling_no_power_save))
+                    if (active.alreadySaving) Text("· " + stringResource(R.string.cooling_already_saving), style = MaterialTheme.typography.bodyMedium)
+                    else if (CoolingAction.POWER_SAVE !in active.actions && active.samples.size > 1) Hint(stringResource(R.string.cooling_no_power_save))
                     Spacer(Modifier.height(16.dp))
                     GlassButton(stringResource(R.string.cooling_stop), vm::stop, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary)
                 }

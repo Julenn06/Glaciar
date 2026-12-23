@@ -22,10 +22,14 @@ import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class FileScan(val junk: List<JunkFile>, val scannedFiles: Int, val scannedBytes: Long)
+
+/** @param paths archivos que ya no están, comprobado después de borrar. */
+data class FileDeletion(val result: CleanResult, val paths: Set<String>)
 
 /** Busca archivos prescindibles en el almacenamiento compartido. Nunca entra en Android/: ahí mandan las apps. */
 class FilesRepository(private val context: Context, private val dao: GlaciarDao, private val io: CoroutineDispatcher) {
@@ -52,20 +56,23 @@ class FilesRepository(private val context: Context, private val dao: GlaciarDao,
             }
 
             override fun visitFileFailed(file: Path, exc: IOException) = FileVisitResult.CONTINUE
+
+            // Una carpeta puede desaparecer mientras se recorre; por defecto eso abortaría toda la búsqueda.
+            override fun postVisitDirectory(dir: Path, exc: IOException?) = FileVisitResult.CONTINUE
         })
         onProgress(files.size)
 
         val now = System.currentTimeMillis()
         val junk = LinkedHashMap<String, JunkFile>()
         files.filter(JunkRules::isApk).forEach { junk[it.path] = JunkRules.classifyApk(it, apkFacts(it.path)) }
-        files.filter { it.path !in junk && JunkRules.isTemporary(it, now) }.forEach { junk[it.path] = JunkFile(it, JunkKind.TEMPORARY, preselected = true) }
+        files.filter { it.path !in junk && JunkRules.isTemporary(it, now) }.forEach { junk[it.path] = JunkFile(it, JunkKind.TEMPORARY, preselected = false) }
         for (group in JunkRules.duplicateCandidates(files.filter { it.path !in junk })) {
             job.ensureActive()
             group.groupBy { quickHash(it) }.filter { it.key != null && it.value.size > 1 }.values
                 .flatMap { same -> same.groupBy { job.ensureActive(); fullHash(it) }.filter { it.key != null && it.value.size > 1 }.values }
                 .forEach { identical -> JunkRules.duplicates(identical).forEach { junk[it.file.path] = it } }
         }
-        files.filter { it.size >= JunkRules.LARGE_BYTES && it.path !in junk }.forEach { junk[it.path] = JunkFile(it, JunkKind.LARGE, preselected = false) }
+        JunkRules.large(files, junk.values.toList()).forEach { junk[it.file.path] = it }
         FileScan(junk.values.sortedByDescending { it.file.size }, files.size, files.sumOf { it.size })
     }
 
@@ -98,18 +105,23 @@ class FilesRepository(private val context: Context, private val dao: GlaciarDao,
     }.getOrNull()
 
     /** Borra solo lo que sigue siendo exactamente lo que el usuario vio: mismo tamaño y fecha, dentro de la raíz. */
-    suspend fun delete(targets: List<JunkFile>): CleanResult = withContext(io) {
+    suspend fun delete(targets: List<JunkFile>): FileDeletion = withContext(io + NonCancellable) {
         val rootPath = root.canonicalPath + File.separator
-        val gone = targets.filter { junk ->
+        val gone = JunkRules.deletable(targets, ::isIntact).filter { junk ->
             val file = File(junk.file.path)
-            file.canonicalPath.startsWith(rootPath) && !file.canonicalPath.startsWith(rootPath + "Android" + File.separator) &&
-                file.length() == junk.file.size && file.lastModified() / 1000 == junk.file.modifiedAt / 1000 &&
-                file.delete() && !file.exists()
+            val path = runCatching { file.canonicalPath }.getOrNull() ?: return@filter false
+            path.startsWith(rootPath) && !path.startsWith(rootPath + "Android" + File.separator) &&
+                isIntact(junk.file) && file.delete() && !file.exists()
         }
         if (gone.isNotEmpty()) {
             MediaScannerConnection.scanFile(context, gone.map { it.file.path }.toTypedArray(), null, null)
             dao.addHistory(HistoryEntry(at = System.currentTimeMillis(), kind = HistoryKind.FILES.name, bytes = gone.sumOf { it.file.size }, count = gone.size))
         }
-        CleanResult(gone.size == targets.size, gone.sumOf { it.file.size }, gone.size)
+        FileDeletion(CleanResult(gone.size == targets.size, gone.sumOf { it.file.size }, gone.size), gone.mapTo(HashSet()) { it.file.path })
+    }
+
+    private fun isIntact(entry: FileEntry): Boolean {
+        val file = File(entry.path)
+        return file.isFile && file.length() == entry.size && file.lastModified() / 1000 == entry.modifiedAt / 1000
     }
 }

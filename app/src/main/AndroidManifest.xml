@@ -60,6 +60,13 @@
         <!-- Resultado de la instalación de una actualización (solo Intents explícitos). -->
         <receiver android:name=".core.update.InstallResultReceiver" android:exported="false" />
 
+        <!-- Restaura el modo frío si una actualización lo interrumpió. Aviso protegido: solo lo envía el sistema. -->
+        <receiver android:name=".core.system.UpdatedReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Recibe el binder de Shizuku. El permiso impide que lo invoque una app cualquiera. -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

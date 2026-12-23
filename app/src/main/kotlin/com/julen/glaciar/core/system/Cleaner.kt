@@ -64,10 +64,8 @@ class Cleaner(
         apps.map { it.uid }.distinct().forEach { uid ->
             val was = before[uid]?.privateBytes ?: return@forEach
             val now = after[uid]?.privateBytes ?: 0
-            if (now < was) {
-                freed += was - now
-                if (now < was / 2) closed++
-            }
+            // Una app viva puede encoger porque Android comprime su memoria: eso no lo ha liberado Glaciar.
+            if (now < was / 2) { freed += was - now; closed++ }
         }
         if (closed > 0) record(HistoryKind.MEMORY, freed, closed, automatic)
         CleanResult(true, freed, closed)

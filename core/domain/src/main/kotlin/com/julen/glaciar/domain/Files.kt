@@ -7,7 +7,11 @@ data class FileEntry(val path: String, val size: Long, val modifiedAt: Long) {
 
 enum class JunkKind { APK_INSTALLED, APK_OTHER, TEMPORARY, LARGE, DUPLICATE }
 
-data class JunkFile(val file: FileEntry, val kind: JunkKind, /** Solo se marca de serie lo que se puede volver a generar. */ val preselected: Boolean)
+/**
+ * @param preselected solo se marca de serie lo que se puede volver a conseguir.
+ * @param keeper en un duplicado, la copia que se conserva: si ella falta, este archivo deja de ser prescindible.
+ */
+data class JunkFile(val file: FileEntry, val kind: JunkKind, val preselected: Boolean, val keeper: FileEntry? = null)
 
 /** Lo que dice una APK suelta frente a lo instalado. */
 data class ApkFacts(val packageName: String, val versionCode: Long, val installedVersionCode: Long?)
@@ -19,7 +23,10 @@ object JunkRules {
 
     fun isApk(file: FileEntry): Boolean = file.extension == "apk"
 
-    /** Restos de descargas y registros. Se exige antigüedad: uno reciente puede estar escribiéndose todavía. */
+    /**
+     * Restos de descargas y registros. Se exige antigüedad: uno reciente puede estar escribiéndose todavía. Nunca se
+     * marcan solos: por la extensión no se distingue un resto de una descarga en pausa o un registro propio.
+     */
     fun isTemporary(file: FileEntry, now: Long): Boolean = file.extension in TEMP_EXTENSIONS && now - file.modifiedAt > TEMP_MIN_AGE
 
     /** Un instalador sobra cuando esa versión o una posterior ya está instalada. */
@@ -33,7 +40,20 @@ object JunkRules {
         files.filter { it.size >= minBytes }.groupBy { it.size }.values.filter { it.size > 1 }
 
     /** De cada grupo idéntico se conserva la copia más antigua; el resto se propone, nunca se marca solo. */
-    fun duplicates(identical: List<FileEntry>): List<JunkFile> =
-        identical.sortedWith(compareBy({ it.modifiedAt }, { it.path.length }, { it.path })).drop(1)
-            .map { JunkFile(it, JunkKind.DUPLICATE, preselected = false) }
+    fun duplicates(identical: List<FileEntry>): List<JunkFile> {
+        val sorted = identical.sortedWith(compareBy({ it.modifiedAt }, { it.path.length }, { it.path }))
+        return sorted.drop(1).map { JunkFile(it, JunkKind.DUPLICATE, preselected = false, keeper = sorted.first()) }
+    }
+
+    /** Archivos enormes que no están ya en [found]. La copia que se conserva de un duplicado tampoco se ofrece aquí. */
+    fun large(files: List<FileEntry>, found: Collection<JunkFile>): List<JunkFile> {
+        val taken = found.flatMapTo(HashSet()) { listOfNotNull(it.file.path, it.keeper?.path) }
+        return files.filter { it.size >= LARGE_BYTES && it.path !in taken }.map { JunkFile(it, JunkKind.LARGE, preselected = false) }
+    }
+
+    /** Última barrera antes de borrar: un duplicado solo se borra si su original sigue ahí y no va en el mismo lote. */
+    fun deletable(batch: List<JunkFile>, isIntact: (FileEntry) -> Boolean): List<JunkFile> {
+        val going = batch.mapTo(HashSet()) { it.file.path }
+        return batch.filter { junk -> junk.keeper?.let { it.path !in going && isIntact(it) } ?: true }
+    }
 }

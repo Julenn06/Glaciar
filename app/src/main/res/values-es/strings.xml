@@ -13,6 +13,15 @@
     <string name="undo">Deshacer</string>
     <string name="apply">Aplicar</string>
     <string name="disabled">Desactivada</string>
+    <string name="unexpected_error">Algo ha fallado y no se ha completado. Vuelve a intentarlo.</string>
+    <string name="retry">Reintentar</string>
+    <string name="tweaks_unreadable">No se han podido leer los ajustes del sistema.</string>
+    <string name="tweaks_failed">El sistema no ha aceptado el cambio. Todo sigue como estaba.</string>
+    <string name="undo_failed">No se ha podido deshacer. El valor original sigue guardado: vuelve a intentarlo.</string>
+    <string name="cooling_failed">No se ha podido aplicar ninguna medida, así que el modo frío no se ha activado.</string>
+    <string name="cooling_already_saving">El ahorro de batería ya estaba activo</string>
+    <string name="update_confirm">Terminar de instalar</string>
+    <string name="update_confirm_text">Android pide tu confirmación para instalar.</string>
     <string name="open_settings">Abrir ajustes</string>
     <string name="degrees">%1$.1f °C</string>
     <string name="percent">%1$.1f %%</string>

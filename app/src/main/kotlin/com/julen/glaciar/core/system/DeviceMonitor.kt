@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 
 data class DeviceStats(
     val memoryTotal: Long,
@@ -47,10 +48,10 @@ class DeviceMonitor(private val context: Context, private val privileged: Privil
         }
     }.flowOn(io).stateIn(scope, SharingStarted.WhileSubscribed(1_500), null)
 
-    fun readStats(): DeviceStats {
+    suspend fun readStats(): DeviceStats = withContext(io) {
         val memory = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
         val battery = context.registerReceiver(null, batteryFilter)
-        return DeviceStats(
+        DeviceStats(
             memoryTotal = memory.totalMem,
             memoryAvailable = memory.availMem,
             storageTotal = runCatching { storage.getTotalBytes(StorageManager.UUID_DEFAULT) }.getOrDefault(0),

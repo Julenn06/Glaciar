@@ -6,7 +6,9 @@
 - `ProtectedPackages` impide desinstalar, desactivar o cerrar componentes esenciales. Se comprueba en la app y otra vez
   en el servicio.
 - Tampoco se toca una app con un papel activo: teclado, accesibilidad, lector de notificaciones, lanzador, teléfono,
-  SMS, administrador del dispositivo o fondo de pantalla.
+  SMS, administrador del dispositivo, fondo de pantalla, autorrelleno, contraseñas, asistente, pago por contacto o VPN
+  permanente.
+- Un duplicado solo se borra si su original sigue intacto y no está en el mismo lote: nunca se pierden todas las copias.
 - Desinstalar y borrar archivos exige confirmación. Solo se preseleccionan instaladores de apps ya instaladas.
 - Las actualizaciones solo se instalan si coinciden el hash publicado y la firma de la app instalada.
 - Sin telemetría. El único tráfico es a `api.github.com` y a la descarga de la release.

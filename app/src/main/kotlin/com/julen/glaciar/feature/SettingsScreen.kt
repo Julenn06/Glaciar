@@ -129,6 +129,7 @@ private fun UpdateCard(state: UpdateState, lastCheck: Long, updater: Updater) = 
         is UpdateState.Available -> ReleaseNotes(state.release)
         is UpdateState.Downloading -> { Hint(stringResource(R.string.update_downloading, state.release.version.toString())); Spacer(Modifier.height(12.dp)); LevelTube(state.progress) }
         is UpdateState.Installing -> Hint(stringResource(R.string.update_installing))
+        is UpdateState.NeedsConfirmation -> Hint(stringResource(R.string.update_confirm_text))
         is UpdateState.Failed -> Text(
             stringResource(
                 when (state.reason) {
@@ -147,6 +148,7 @@ private fun UpdateCard(state: UpdateState, lastCheck: Long, updater: Updater) = 
     val release = (state as? UpdateState.Available)?.release ?: (state as? UpdateState.Failed)?.release
     val context = LocalContext.current
     when {
+        state is UpdateState.NeedsConfirmation -> GlassButton(stringResource(R.string.update_confirm), { context.open(state.dialog) }, Modifier.fillMaxWidth())
         release?.apk != null -> GlassButton(stringResource(R.string.update_install, release.version.toString()), { updater.install(release) }, Modifier.fillMaxWidth())
         release != null -> GlassButton(stringResource(R.string.update_page), { context.open(Intent(Intent.ACTION_VIEW, release.pageUrl.toUri())) }, Modifier.fillMaxWidth())
         else -> GlassButton(

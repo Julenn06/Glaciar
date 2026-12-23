@@ -26,9 +26,9 @@ class PoliciesTest {
         val hour = now - 3_600_000
         val apps = listOf(
             app("com.grande.app", hour, uid = 1), app("com.reciente.app", now - 1000, uid = 2), app("com.chica.app", hour, uid = 3),
-            app("com.sistema.app", hour, system = true, uid = 4), app("com.rol.app", hour, uid = 5),
+            app("com.sistema.app", hour, system = true, uid = 4), app("com.rol.app", hour, uid = 5), app("com.sinDatos.app", null, uid = 6),
         )
-        val mem = (1..5).associateWith { AppMemory(it, if (it == 3) 1024 else 200L * 1024 * 1024, 1) }
+        val mem = (1..6).associateWith { AppMemory(it, if (it == 3) 1024 else 200L * 1024 * 1024, 1) }
         assertEquals(listOf("com.grande.app"), BackgroundPolicy.closable(apps, mem, now, ActiveRoles(setOf("com.rol.app"))).map { it.first.packageName })
     }
 
@@ -65,6 +65,24 @@ class PoliciesTest {
         val r = JunkRules.duplicates(listOf(a, b, c))
         assertEquals(listOf(a, c), r.map { it.file })
         assertTrue(r.none { it.preselected })
+        assertTrue(r.all { it.keeper == b })
+    }
+
+    @Test fun `nunca se pueden borrar todas las copias de un duplicado enorme`() {
+        val a = FileEntry("/s/a.mp4", 500L * 1024 * 1024, 50); val b = a.copy(path = "/s/b.mp4", modifiedAt = 100)
+        val copies = JunkRules.duplicates(listOf(a, b))
+        assertTrue(JunkRules.large(listOf(a, b), copies).isEmpty(), "la copia conservada no puede ofrecerse como archivo grande")
+        val batch = copies + JunkFile(a, JunkKind.LARGE, preselected = false)
+        assertEquals(listOf(a), JunkRules.deletable(batch) { true }.map { it.file })
+        assertTrue(JunkRules.deletable(copies) { false }.isEmpty(), "sin el original, la copia ya no sobra")
+        assertEquals(listOf(b), JunkRules.deletable(copies) { true }.map { it.file })
+    }
+
+    @Test fun `quien ya tiene las animaciones apagadas no necesita el ajuste`() {
+        val anim = Tweaks.all.first { it.id == TweakId.FAST_ANIMATIONS }
+        val keys = anim.targets.map { it.key }
+        assertEquals(TweakState.APPLIED, Tweaks.state(anim, keys.associateWith { "0" }))
+        assertEquals(listOf(keys[0]), Tweaks.pendingTargets(anim, mapOf(keys[0] to "1", keys[1] to "0.0", keys[2] to "0.5")).map { it.key })
     }
 
     @Test fun `estado de los ajustes, con claves ausentes y de HyperOS`() {

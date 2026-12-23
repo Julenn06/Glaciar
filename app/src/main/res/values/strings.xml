@@ -14,6 +14,15 @@
     <string name="undo">Undo</string>
     <string name="apply">Apply</string>
     <string name="disabled">Disabled</string>
+    <string name="unexpected_error">Something failed and was not completed. Try again.</string>
+    <string name="retry">Retry</string>
+    <string name="tweaks_unreadable">System settings could not be read.</string>
+    <string name="tweaks_failed">The system did not accept the change. Everything stays as it was.</string>
+    <string name="undo_failed">Could not undo. The original value is still saved: try again.</string>
+    <string name="cooling_failed">No measure could be applied, so cool mode was not started.</string>
+    <string name="cooling_already_saving">Battery saver was already on</string>
+    <string name="update_confirm">Finish installing</string>
+    <string name="update_confirm_text">Android asks for your confirmation to install.</string>
     <string name="open_settings">Open settings</string>
     <string name="degrees">%1$.1f °C</string>
     <string name="percent">%1$.1f%%</string>

@@ -80,7 +80,7 @@ data class AppsState(
 class AppsViewModel(private val container: AppContainer) : ViewModel() {
     val state = MutableStateFlow(AppsState())
 
-    fun refresh() = viewModelScope.launch { reload() }
+    fun refresh() = viewModelScope.launch(container.onError) { reload() }
 
     private suspend fun reload() {
         val apps = container.apps.load()
@@ -103,8 +103,12 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
         if (state.value.busy) return
         state.update { it.copy(busy = true, last = null, batch = null) }
         container.scope.launch {
-            val result = perform(app, action)
-            state.update { it.copy(busy = false, last = Triple(app.label, action, result)) }
+            try {
+                val result = perform(app, action)
+                state.update { it.copy(last = Triple(app.label, action, result)) }
+            } finally {
+                state.update { it.copy(busy = false) }
+            }
             reload()
         }
     }
@@ -115,8 +119,12 @@ class AppsViewModel(private val container: AppContainer) : ViewModel() {
         if (state.value.busy || targets.isEmpty()) return
         state.update { it.copy(busy = true, last = null, batch = null) }
         container.scope.launch {
-            val done = targets.count { perform(it, AppAction.UNINSTALL).ok }
-            state.update { it.copy(busy = false, selected = emptySet(), batch = done to targets.size) }
+            try {
+                val done = targets.count { perform(it, AppAction.UNINSTALL).ok }
+                state.update { it.copy(selected = emptySet(), batch = done to targets.size) }
+            } finally {
+                state.update { it.copy(busy = false) }
+            }
             reload()
         }
     }
@@ -186,7 +194,8 @@ fun AppsScreen(container: AppContainer) {
         }
     }
     confirm?.let { (app, action) ->
-        val title = app?.label ?: pluralStringResource(R.plurals.apps_uninstall_n, state.selected.size, state.selected.size)
+        val batch = state.unused.count { it.packageName in state.selected }
+        val title = app?.label ?: pluralStringResource(R.plurals.apps_uninstall_n, batch, batch)
         Confirm(
             title, stringResource(if (action == AppAction.DISABLE) R.string.confirm_disable else R.string.confirm_uninstall),
             stringResource(if (action == AppAction.DISABLE) R.string.action_disable else R.string.action_uninstall),

@@ -4,6 +4,7 @@ import android.app.AppOpsManager
 import android.app.WallpaperManager
 import android.app.admin.DevicePolicyManager
 import android.app.usage.StorageStatsManager
+import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
@@ -84,7 +85,7 @@ class AppsRepository(
                             isEnabled = app.enabled,
                             installedAt = info.firstInstallTime,
                             // Con acceso y sin registro: no se ha abierto en todo el historial (0), que no es "no lo sé" (null).
-                            lastUsed = if (access) used[info.packageName]?.lastTimeUsed?.coerceAtLeast(0) ?: 0 else null,
+                            lastUsed = if (access) used[info.packageName]?.lastActivity() ?: 0 else null,
                             appBytes = stats?.appBytes,
                             // Android incluye la caché dentro de los datos.
                             dataBytes = stats?.dataBytes,
@@ -97,6 +98,9 @@ class AppsRepository(
             }.awaitAll().flatten()
         }
     }
+
+    /** También cuenta trabajar sin abrirse: música, VPN o un gestor de contraseñas no están abandonados. */
+    private fun UsageStats.lastActivity(): Long = maxOf(0, lastTimeUsed, lastTimeVisible, lastTimeForegroundServiceUsed)
 
     private fun disabledByUser(pkg: String): Boolean = runCatching {
         pm.getApplicationEnabledSetting(pkg) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
@@ -121,19 +125,21 @@ class AppsRepository(
     }
 
     /** Lee del sistema quién cumple ahora una función que el usuario notaría si se parase. */
-    fun activeRoles(): ActiveRoles {
+    suspend fun activeRoles(): ActiveRoles = withContext(io) {
         val found = HashSet<String>()
         val resolver = context.contentResolver
         fun components(value: String?) = value.orEmpty().split(':').mapNotNullTo(found) { it.substringBefore('/').takeIf(String::isNotBlank) }
         runCatching { components(Settings.Secure.getString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD)) }
         runCatching { components(Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)) }
+        // Trabajan sin abrirse nunca: autorrelleno, contraseñas, asistente, pago por contacto y VPN permanente.
+        SILENT_ROLES.forEach { key -> runCatching { components(Settings.Secure.getString(resolver, key)) } }
         runCatching { found += NotificationManagerCompat.getEnabledListenerPackages(context) }
         runCatching { pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName?.let(found::add) }
         runCatching { Telephony.Sms.getDefaultSmsPackage(context)?.let(found::add) }
         runCatching { context.getSystemService(TelecomManager::class.java).defaultDialerPackage?.let(found::add) }
         runCatching { context.getSystemService(DevicePolicyManager::class.java).activeAdmins?.forEach { found += it.packageName } }
         runCatching { WallpaperManager.getInstance(context).wallpaperInfo?.packageName?.let(found::add) }
-        return ActiveRoles(found)
+        ActiveRoles(found)
     }
 
     /** Ejecuta y comprueba el estado real en PackageManager: el código de salida de `pm` no es fiable en Android 17. */
@@ -159,6 +165,10 @@ class AppsRepository(
     private fun restrictedNow(pkg: String) = appInfo(pkg)?.let(::isRestricted) == true
 
     private companion object {
+        val SILENT_ROLES = listOf(
+            "autofill_service", "credential_service", "credential_service_primary", "assistant", "voice_interaction_service",
+            "nfc_payment_default_component", "always_on_vpn_app",
+        )
         const val HISTORY_DAYS = 365
         const val ICON_PX = 128
     }

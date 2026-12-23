@@ -21,6 +21,8 @@ data class Prefs(
     val autoMaintenance: Boolean = false,
     val unusedDays: Int = 30,
     val lastUpdateCheck: Long = 0,
+    /** Versión nueva ya detectada: su aviso tiene que seguir ahí al reabrir la app. */
+    val availableVersion: String? = null,
 )
 
 class Preferences(private val context: Context) {
@@ -30,6 +32,7 @@ class Preferences(private val context: Context) {
         val auto = booleanPreferencesKey("auto_maintenance")
         val unusedDays = intPreferencesKey("unused_days")
         val lastCheck = longPreferencesKey("last_update_check")
+        val available = stringPreferencesKey("available_version")
     }
 
     val flow: Flow<Prefs> = context.store.data.map { p ->
@@ -39,6 +42,7 @@ class Preferences(private val context: Context) {
             autoMaintenance = p[K.auto] ?: false,
             unusedDays = p[K.unusedDays] ?: 30,
             lastUpdateCheck = p[K.lastCheck] ?: 0,
+            availableVersion = p[K.available],
         )
     }.distinctUntilChanged()
 
@@ -46,5 +50,8 @@ class Preferences(private val context: Context) {
     suspend fun setLivingBackground(value: Boolean) = context.store.edit { it[K.living] = value }.let { }
     suspend fun setAutoMaintenance(value: Boolean) = context.store.edit { it[K.auto] = value }.let { }
     suspend fun setUnusedDays(value: Int) = context.store.edit { it[K.unusedDays] = value }.let { }
-    suspend fun setLastUpdateCheck(value: Long) = context.store.edit { it[K.lastCheck] = value }.let { }
+    suspend fun setUpdateCheck(at: Long, available: String?) = context.store.edit {
+        it[K.lastCheck] = at
+        if (available == null) it.remove(K.available) else it[K.available] = available
+    }.let { }
 }

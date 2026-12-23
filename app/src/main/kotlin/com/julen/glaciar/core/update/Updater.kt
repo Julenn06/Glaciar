@@ -35,6 +35,8 @@ sealed interface UpdateState {
     data class Available(val release: Release) : UpdateState
     data class Downloading(val release: Release, val progress: Float) : UpdateState
     data class Installing(val release: Release) : UpdateState
+    /** Android pide confirmarlo y puede haber bloqueado su diálogo si la app no estaba delante. */
+    data class NeedsConfirmation(val release: Release, val dialog: Intent) : UpdateState
     data class Failed(val reason: UpdateFailure, val release: Release?) : UpdateState
 }
 
@@ -63,8 +65,10 @@ class Updater(
 
     /** Al abrir la app, como mucho una vez al día y sin molestar si falla. */
     fun checkIfDue() = scope.launch {
-        val last = preferences.flow.first().lastUpdateCheck
-        if (!busy && System.currentTimeMillis() - last !in 0 until TimeUnit.DAYS.toMillis(1)) checkNow(silent = true)
+        val prefs = preferences.flow.first()
+        val known = prefs.availableVersion?.let(Version::parse)
+        val due = System.currentTimeMillis() - prefs.lastUpdateCheck !in 0 until TimeUnit.DAYS.toMillis(1)
+        if (_state.value is UpdateState.Idle && (due || (known != null && known > installedVersion))) checkNow(silent = true)
     }
 
     private suspend fun checkNow(silent: Boolean) {
@@ -90,7 +94,7 @@ class Updater(
                 UpdateState.Failed(UpdateFailure.NETWORK, null)
             }
         }
-        if (next !is UpdateState.Failed) preferences.setLastUpdateCheck(System.currentTimeMillis())
+        if (next !is UpdateState.Failed) preferences.setUpdateCheck(System.currentTimeMillis(), (next as? UpdateState.Available)?.release?.version?.toString())
         _state.value = if (silent && next !is UpdateState.Available) UpdateState.Idle else next
     }
 
@@ -110,6 +114,8 @@ class Updater(
                 } catch (_: IOException) {
                     UpdateFailure.NETWORK
                 } catch (_: SecurityException) {
+                    UpdateFailure.INSTALL_REJECTED
+                } catch (_: IllegalStateException) { // La sesión de instalación ha caducado o el sistema la ha cerrado.
                     UpdateFailure.INSTALL_REJECTED
                 } finally {
                     file.delete()
@@ -161,19 +167,30 @@ class Updater(
             setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = installer.createSession(params)
-        installer.openSession(id).use { session ->
-            session.openWrite("glaciar.apk", 0, file.length()).use { out ->
-                file.inputStream().use { it.copyTo(out) }
-                session.fsync(out)
+        var committed = false
+        try {
+            installer.openSession(id).use { session ->
+                session.openWrite("glaciar.apk", 0, file.length()).use { out ->
+                    file.inputStream().use { it.copyTo(out) }
+                    session.fsync(out)
+                }
+                val intent = Intent(context, InstallResultReceiver::class.java)
+                // Mutable: el sistema añade el resultado al Intent. Es explícito y el receptor no está exportado.
+                session.commit(PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE).intentSender)
+                committed = true
             }
-            val intent = Intent(context, InstallResultReceiver::class.java)
-            // Mutable: el sistema añade el resultado al Intent. Es explícito y el receptor no está exportado.
-            session.commit(PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE).intentSender)
+        } finally {
+            if (!committed) runCatching { installer.abandonSession(id) }
         }
     }
 
+    internal fun onConfirmationNeeded(dialog: Intent) {
+        val release = (_state.value as? UpdateState.Installing)?.release ?: return
+        _state.value = UpdateState.NeedsConfirmation(release, dialog)
+    }
+
     internal fun onInstallResult(status: Int) {
-        val release = (_state.value as? UpdateState.Installing)?.release
+        val release = when (val s = _state.value) { is UpdateState.Installing -> s.release; is UpdateState.NeedsConfirmation -> s.release; else -> null }
         if (status != PackageInstaller.STATUS_SUCCESS) _state.value = UpdateState.Failed(UpdateFailure.INSTALL_REJECTED, release)
     }
 
@@ -194,7 +211,11 @@ class InstallResultReceiver : BroadcastReceiver() {
         val updater = (context.applicationContext as com.julen.glaciar.GlaciarApp).container.updater
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION ->
-                intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)?.let { dialog ->
+                    dialog.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    updater.onConfirmationNeeded(dialog)
+                    context.startActivity(dialog)
+                }
             else -> updater.onInstallResult(status)
         }
     }

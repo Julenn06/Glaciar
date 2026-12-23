@@ -44,7 +44,7 @@ class Optimizer(
         return TuneUpPlan(
             cacheBytes = cleaner.totalCache() ?: 0,
             closable = closable.map { it.first },
-            closableBytes = closable.sumOf { it.second.privateBytes },
+            closableBytes = closable.distinctBy { it.first.uid }.sumOf { it.second.privateBytes },
             tweaks = Tweaks.all.filter { it.recommended && states[it.id] == TweakState.NOT_APPLIED },
         )
     }

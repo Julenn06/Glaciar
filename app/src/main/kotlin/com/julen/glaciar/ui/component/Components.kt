@@ -25,8 +25,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -68,9 +69,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -114,7 +117,9 @@ fun RollingBytes(value: Long, style: TextStyle, modifier: Modifier = Modifier, c
     val shown = remember { Animatable(value.toFloat()) }
     LaunchedEffect(value) { if (reduced) shown.snapTo(value.toFloat()) else shown.animateTo(value.toFloat(), tween(900, easing = FastOutSlowInEasing)) }
     val context = LocalContext.current
-    Text(Formatter.formatShortFileSize(context, shown.value.toLong()), modifier, color = color, style = style.tabular, maxLines = 1)
+    // Solo recompone cuando cambia el texto, no en cada fotograma de la animación.
+    val text by remember(context) { derivedStateOf { Formatter.formatShortFileSize(context, shown.value.toLong()) } }
+    Text(text, modifier, color = color, style = style.tabular, maxLines = 1)
 }
 
 @Composable
@@ -336,6 +341,6 @@ fun TemperatureChart(samples: List<Float>, description: String, modifier: Modifi
 @Composable
 fun ResultLine(text: String?, modifier: Modifier = Modifier) {
     AnimatedVisibility(text != null, modifier) {
-        Text(text.orEmpty(), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(text.orEmpty(), Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     }
 }

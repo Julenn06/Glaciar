@@ -41,8 +41,8 @@ interface GlaciarDao {
     @Query("SELECT COALESCE(SUM(bytes), 0) FROM history WHERE kind IN ('CACHE', 'FILES', 'UNINSTALL')") fun freedStorage(): Flow<Long>
     @Query("DELETE FROM history") suspend fun clearHistory()
 
-    /** IGNORE: el primer valor guardado es el original; aplicar dos veces no debe machacarlo. */
-    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun saveOriginal(setting: SavedSetting)
+    /** REPLACE: solo se guarda un valor distinto del que escribe Glaciar, así que el último es siempre del usuario. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveOriginal(setting: SavedSetting)
     @Query("SELECT * FROM saved_setting WHERE scope = :scope ORDER BY position") suspend fun saved(scope: String): List<SavedSetting>
     @Query("SELECT DISTINCT scope FROM saved_setting") fun savedScopes(): Flow<List<String>>
     @Query("DELETE FROM saved_setting WHERE scope = :scope") suspend fun forget(scope: String)

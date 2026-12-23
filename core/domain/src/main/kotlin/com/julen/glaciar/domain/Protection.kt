@@ -34,4 +34,8 @@ object ProtectedPackages {
 }
 
 /** Paquetes que cumplen ahora mismo una función (teclado, launcher, SMS, accesibilidad…): dinámicos. */
-data class ActiveRoles(val packages: Set<String>)
+data class ActiveRoles(
+    val packages: Set<String>,
+    /** Sin contar accesibilidad, notificaciones y administración: esos accesos también los busca una app maliciosa. */
+    val essential: Set<String> = packages,
+)

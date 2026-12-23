@@ -25,6 +25,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julen.glaciar.AppContainer
 import com.julen.glaciar.R
+import com.julen.glaciar.domain.DnsOutcome
 import com.julen.glaciar.domain.Tweak
 import com.julen.glaciar.domain.TweakGroup
 import com.julen.glaciar.domain.TweakId
@@ -60,6 +61,7 @@ data class TuneState(
     val compiled: Int? = null,
     /** Apps que Android ha dejado igual por no tener aún perfil de uso. */
     val withoutProfile: Int = 0,
+    val dns: DnsOutcome? = null,
 )
 
 class TuneViewModel(private val container: AppContainer) : ViewModel() {
@@ -81,8 +83,8 @@ class TuneViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun apply(tweaks: List<Tweak>) = change {
-        val count = container.tweaks.apply(tweaks)
-        state.update { it.copy(applied = count) }
+        val result = container.tweaks.apply(tweaks)
+        state.update { it.copy(applied = result.count, dns = result.dns) }
     }
 
     fun undo(id: TweakId) = change {
@@ -92,7 +94,7 @@ class TuneViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun change(block: suspend () -> Unit) {
         if (state.value.busy) return
-        state.update { it.copy(busy = true, applied = null, undoFailed = false) }
+        state.update { it.copy(busy = true, applied = null, dns = null, undoFailed = false) }
         container.scope.launch {
             try {
                 block()
@@ -156,7 +158,7 @@ fun TuneScreen(container: AppContainer) {
                 ResultLine(
                     when (val n = state.applied) {
                         null -> if (state.undoFailed) stringResource(R.string.undo_failed) else null
-                        0 -> stringResource(R.string.tweaks_failed)
+                        0 -> stringResource(state.dns?.message ?: R.string.tweaks_failed)
                         else -> pluralStringResource(R.plurals.result_tweaks, n, n)
                     },
                 )
@@ -173,7 +175,7 @@ fun TuneScreen(container: AppContainer) {
             item("group-$group") { SectionTitle(stringResource(when (group) { TweakGroup.FLUIDITY -> R.string.group_fluidity; TweakGroup.BATTERY -> R.string.group_battery; TweakGroup.PRIVACY -> R.string.group_privacy })) }
             tweaks.forEach { tweak ->
                 item(tweak.id.name, contentType = "tweak") {
-                    TweakCard(tweak, states[tweak.id] == TweakState.APPLIED, tweak.id in ours, state.busy, { vm.apply(listOf(tweak)) }, { vm.undo(tweak.id) })
+                    TweakCard(tweak, states[tweak.id] == TweakState.APPLIED, tweak.id in ours && (tweak.id != TweakId.AD_BLOCK_DNS || states[tweak.id] == TweakState.APPLIED), state.busy, { vm.apply(listOf(tweak)) }, { vm.undo(tweak.id) })
                 }
             }
         }

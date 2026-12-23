@@ -2,15 +2,18 @@ package com.julen.glaciar.core.shizuku
 
 import android.os.Bundle
 import android.os.Process
+import com.julen.glaciar.domain.AccessTimes
 import com.julen.glaciar.domain.AutostartParser
 import com.julen.glaciar.domain.BatteryStatsParser
 import com.julen.glaciar.domain.DexoptParser
 import com.julen.glaciar.domain.PackageNames
 import com.julen.glaciar.domain.ProtectedPackages
 import com.julen.glaciar.domain.ResidueRules
+import com.julen.glaciar.domain.Sensitive
 import com.julen.glaciar.domain.SettingKey
 import com.julen.glaciar.domain.SettingsAllowList
 import com.julen.glaciar.domain.SettingsTable
+import com.julen.glaciar.domain.UidPolicyParser
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -48,6 +51,10 @@ object Op {
     const val DELETE_OBB_LEFTOVER = 16
     const val DELETE_MEDIA_LEFTOVER = 17
 
+    /** Datos móviles en segundo plano, como el interruptor de los ajustes de Android. */
+    const val DATA_RESTRICT = 18
+    const val DATA_ALLOW = 19
+
     const val TRIM_CACHES = 100
     const val POWER_SAVE_ON = 101
     const val POWER_SAVE_OFF = 102
@@ -60,6 +67,11 @@ object Op {
     const val READ_DOZE_EXEMPT = 205
     const val READ_AUTOSTART = 206
     const val READ_LEFTOVERS = 207
+    const val READ_DATA_RESTRICTED = 208
+
+    /** Estos dos se suman a la posición del permiso en [Sensitive]: la lista es cerrada, nunca viaja un nombre. */
+    const val READ_ACCESS = 300
+    const val REVOKE = 400
 
     const val KEY_EXIT = "exit"
     const val KEY_OUT = "out"
@@ -82,9 +94,11 @@ class PrivilegedService : IPrivilegedService.Stub() {
         val pkg = packageName!!
         val self = pkg == SELF || pkg == "$SELF.debug"
         // Defensa en profundidad: la app ya lo comprueba, pero este proceso no se fía de ella.
+        val revoked = Sensitive.entries.getOrNull(operation - Op.REVOKE)
+        if (revoked != null && ProtectedPackages.isProtected(pkg)) return rejected("paquete protegido")
         when (operation) {
             Op.GRANT_USAGE_ACCESS, Op.GRANT_ALL_FILES -> if (!self) return rejected("solo para la propia app")
-            Op.CLOSE_BACKGROUND, Op.FORCE_STOP, Op.DISABLE, Op.UNINSTALL, Op.RESTRICT_BACKGROUND, Op.DOZE_OPTIMIZE, Op.AUTOSTART_OFF,
+            Op.CLOSE_BACKGROUND, Op.FORCE_STOP, Op.DISABLE, Op.UNINSTALL, Op.RESTRICT_BACKGROUND, Op.DOZE_OPTIMIZE, Op.AUTOSTART_OFF, Op.DATA_RESTRICT,
             Op.DELETE_DATA_LEFTOVER, Op.DELETE_OBB_LEFTOVER, Op.DELETE_MEDIA_LEFTOVER ->
                 if (ProtectedPackages.isProtected(pkg)) return rejected("paquete protegido")
         }
@@ -107,8 +121,30 @@ class PrivilegedService : IPrivilegedService.Stub() {
             Op.COMPILE -> run(listOf(CMD, "package", "compile", "-m", "speed-profile", "--full", pkg), COMPILE_TIMEOUT)
             Op.GRANT_USAGE_ACCESS -> appOp(user, pkg, "GET_USAGE_STATS", "allow")
             Op.GRANT_ALL_FILES -> appOp(user, pkg, "MANAGE_EXTERNAL_STORAGE", "allow")
-            else -> rejected("operación desconocida")
+            Op.DATA_RESTRICT -> dataPolicy("add", user, pkg)
+            Op.DATA_ALLOW -> dataPolicy("remove", user, pkg)
+            else -> if (revoked != null) revoke(user, pkg, revoked) else rejected("operación desconocida")
         }
+    }
+
+    /** Quita todos los del grupo. Uno que la app no pide da error y no importa: quien lo pide comprueba lo que queda. */
+    private fun revoke(user: String, pkg: String, kind: Sensitive): Bundle {
+        if (sharingUid(user, pkg) == null) return rejected("comparte identidad con una app protegida")
+        val results = kind.names.map { run(listOf(PM, "revoke", "--user", user, pkg, it)) }
+        return results.firstOrNull { it.getInt(Op.KEY_EXIT) == 0 } ?: results.last()
+    }
+
+    /** Quitar un límite siempre se puede; ponerlo no, si alcanza a una app protegida. */
+    private fun dataPolicy(action: String, user: String, pkg: String): Bundle {
+        val uid = sharingUid(user, pkg, allowProtected = action == "remove") ?: return rejected("comparte identidad con una app protegida")
+        return run(listOf(CMD, "netpolicy", action, "restrict-background-blacklist", uid.toString()))
+    }
+
+    /** Permisos y datos van por uid, no por app. Null si no se pudo leer o si alguna de las que lo comparten está protegida. */
+    private fun sharingUid(user: String, pkg: String, allowProtected: Boolean = false): Int? {
+        val list = output(listOf(PM, "list", "packages", "-U", "--user", user), MAX_DUMP) ?: return null
+        val (uid, packages) = UidPolicyParser.sharing(pkg, list) ?: return null
+        return uid.takeIf { allowProtected || packages.none(ProtectedPackages::isProtected) }
     }
 
     private fun appOp(user: String, pkg: String, op: String, mode: String) =
@@ -135,7 +171,11 @@ class PrivilegedService : IPrivilegedService.Stub() {
         // En Android puro la operación no existe: se devuelve el error tal cual para distinguirlo de una lista vacía.
         Op.READ_AUTOSTART -> run(listOf(CMD, "appops", "query-op", AutostartParser.OP, "allow")).getString(Op.KEY_OUT)
         Op.READ_LEFTOVERS -> leftovers()
-        else -> null
+        Op.READ_DATA_RESTRICTED -> output(listOf(CMD, "netpolicy", "list", "restrict-background-blacklist"))
+        else -> Sensitive.entries.getOrNull(source - Op.READ_ACCESS)?.let { kind ->
+            // Si falla una, falla todo: con lo demás parecería que hace más tiempo que no se usa.
+            kind.ops.map { output(listOf(DUMPSYS, "appops", "--op", it), MAX_DUMP, AccessTimes::isUseful) ?: return null }.joinToString("\n")
+        }
     }
 
     /** Todo paquete que Android conoce, en minúsculas y también los de otros usuarios y los archivados. Null si la lista no es fiable. */

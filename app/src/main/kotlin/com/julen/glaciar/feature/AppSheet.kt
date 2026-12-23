@@ -40,9 +40,11 @@ import com.julen.glaciar.ui.component.Toggle
 import com.julen.glaciar.ui.component.ago
 import com.julen.glaciar.ui.component.bytes
 import com.kyant.shapes.RoundedRectangle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-enum class AppAction { UNINSTALL, DISABLE, ENABLE, STOP, RESTRICT, ALLOW, DOZE_OFF, DOZE_ON, AUTOSTART_OFF, AUTOSTART_ON }
+enum class AppAction { UNINSTALL, DISABLE, ENABLE, STOP, RESTRICT, ALLOW, DOZE_OFF, DOZE_ON, AUTOSTART_OFF, AUTOSTART_ON, DATA_OFF, DATA_ON }
 
 /** Acción terminada, con lo que el sistema ha confirmado. */
 data class AppOutcome(val label: String, val action: AppAction, val result: OpResult)
@@ -97,6 +99,8 @@ private suspend fun perform(container: AppContainer, app: AppInfo, action: AppAc
     AppAction.DOZE_ON -> container.background.setExempt(app.packageName, app.label, true)
     AppAction.AUTOSTART_OFF -> container.background.setAutostart(app.packageName, app.label, false)
     AppAction.AUTOSTART_ON -> container.background.setAutostart(app.packageName, app.label, true)
+    AppAction.DATA_OFF -> container.network.setRestricted(app, true)
+    AppAction.DATA_ON -> container.network.setRestricted(app, false)
 }
 
 @Composable
@@ -115,6 +119,8 @@ fun outcomeText(outcome: AppOutcome?): String? {
             AppAction.DOZE_ON -> R.string.doze_on_done
             AppAction.AUTOSTART_OFF -> R.string.autostart_off_done
             AppAction.AUTOSTART_ON -> R.string.autostart_on_done
+            AppAction.DATA_OFF -> R.string.data_off_done
+            AppAction.DATA_ON -> R.string.data_on_done
         }, label,
     )
 }
@@ -126,11 +132,15 @@ private fun AppSheet(app: AppInfo, container: AppContainer, onAction: (AppAction
     var roles by remember { mutableStateOf<ActiveRoles?>(null) }
     var access by remember { mutableStateOf<BackgroundAccess?>(null) }
     var restricted by remember { mutableStateOf(app.backgroundRestricted) }
+    var shared by remember { mutableStateOf<Map<String, String>?>(null) }
+    var noData by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
     LaunchedEffect(version) {
         roles = container.apps.activeRoles()
         access = container.background.load()
+        shared = withContext(Dispatchers.IO) { container.apps.sharing(app) }
+        noData = container.network.restricted()?.contains(app.uid)
         restricted = container.apps.isBackgroundRestricted(app.packageName)
         busy = false
     }
@@ -160,6 +170,12 @@ private fun AppSheet(app: AppInfo, container: AppContainer, onAction: (AppAction
                 a.autostart?.let { list -> Toggle(stringResource(R.string.toggle_autostart), stringResource(R.string.toggle_autostart_text), app.packageName in list, !busy) { on -> toggle(if (on) AppAction.AUTOSTART_ON else AppAction.AUTOSTART_OFF) } }
             }
         }
+        val off = noData
+        val others = shared.orEmpty()
+        // El límite de datos va por identidad: si la comparte con una app que hace falta, no se ofrece.
+        val dataFree = free && shared != null && others.keys.none { it in roles?.packages.orEmpty() || ProtectedPackages.isProtected(it) }
+        val dataText = stringResource(R.string.toggle_data_text) + if (others.isEmpty()) "" else "\n" + stringResource(R.string.shared_uid, others.values.joinToString(", "))
+        if (off != null && app.isEnabled && (dataFree || off)) Toggle(stringResource(R.string.toggle_data), dataText, !off, !busy) { on -> toggle(if (on) AppAction.DATA_ON else AppAction.DATA_OFF) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             context.packageManager.getLaunchIntentForPackage(app.packageName)?.let { launch: Intent -> SoftButton(stringResource(R.string.action_open), { context.open(launch) }) }
             if (free && app.isEnabled) SoftButton(stringResource(R.string.action_stop), { onAction(AppAction.STOP) })

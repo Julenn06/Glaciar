@@ -13,7 +13,7 @@ import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** Qué se hizo. El nombre se guarda en la base de datos: no renombrar. */
-enum class HistoryKind { CACHE, MEMORY, FILES, TWEAKS, COMPILE, COOLING, UNINSTALL, DISABLE, ENABLE, RESTRICT, SKIPPED, DOZE, AUTOSTART, PHOTOS, LEFTOVERS }
+enum class HistoryKind { CACHE, MEMORY, FILES, TWEAKS, COMPILE, COOLING, UNINSTALL, DISABLE, ENABLE, RESTRICT, SKIPPED, DOZE, AUTOSTART, PHOTOS, LEFTOVERS, DATA, PERMISSION }
 
 /** [bytes] y [count] son cantidades medidas después de actuar, nunca estimaciones. */
 @Entity(tableName = "history")
@@ -38,7 +38,7 @@ data class SavedSetting(val scope: String, val keyTable: String, val name: Strin
 interface GlaciarDao {
     @Insert suspend fun addHistory(entry: HistoryEntry)
     @Query("SELECT * FROM history ORDER BY at DESC LIMIT 300") fun history(): Flow<List<HistoryEntry>>
-    @Query("SELECT COALESCE(SUM(bytes), 0) FROM history WHERE kind IN ('CACHE', 'FILES', 'UNINSTALL')") fun freedStorage(): Flow<Long>
+    @Query("SELECT COALESCE(SUM(bytes), 0) FROM history WHERE kind IN ('CACHE', 'FILES', 'UNINSTALL', 'LEFTOVERS')") fun freedStorage(): Flow<Long>
     @Query("DELETE FROM history") suspend fun clearHistory()
 
     /** REPLACE: solo se guarda un valor distinto del que escribe Glaciar, así que el último es siempre del usuario. */

@@ -23,8 +23,11 @@ import com.julen.glaciar.core.system.Cleaner
 import com.julen.glaciar.core.system.CoolingController
 import com.julen.glaciar.core.system.DeviceMonitor
 import com.julen.glaciar.core.system.FilesRepository
+import com.julen.glaciar.core.system.NetworkRepository
 import com.julen.glaciar.core.system.Optimizer
+import com.julen.glaciar.core.system.PersistentDnsMemory
 import com.julen.glaciar.core.system.PhotosRepository
+import com.julen.glaciar.core.system.PrivacyRepository
 import com.julen.glaciar.core.system.SettingsWriter
 import com.julen.glaciar.core.system.StorageRepository
 import com.julen.glaciar.core.system.TweaksRepository
@@ -59,8 +62,10 @@ class AppContainer(context: Context) {
     val files by lazy { FilesRepository(context, dao, io) }
     val photos by lazy { PhotosRepository(context, dao, io) }
     val storage by lazy { StorageRepository(context, privileged, dao, io) }
+    val network by lazy { NetworkRepository(context, privileged, dao, io) }
+    val privacy by lazy { PrivacyRepository(context, privileged, apps, dao, io) }
     private val writer by lazy { SettingsWriter(privileged, dao) }
-    val tweaks by lazy { TweaksRepository(privileged, writer, dao) }
+    val tweaks by lazy { TweaksRepository(privileged, writer, dao, PersistentDnsMemory(context, preferences)) { network.works(it) } }
     val cooling by lazy { CoolingController(context, privileged, writer, cleaner, monitor, dao) }
     val optimizer by lazy { Optimizer(privileged, apps, cleaner, tweaks) }
     val updater by lazy { Updater(context, preferences, io, scope) }
@@ -82,7 +87,7 @@ class GlaciarApp : Application() {
         container.shizuku.start()
         container.scope.launch {
             container.shizuku.state.map { it is ShizukuState.Ready }.distinctUntilChanged().filter { it }
-                .collect { container.cooling.recover() }
+                .collect { container.cooling.recover(); container.tweaks.recover() }
         }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {

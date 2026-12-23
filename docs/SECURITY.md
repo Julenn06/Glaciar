@@ -11,7 +11,8 @@
 - Un duplicado solo se borra si su original sigue intacto y no está en el mismo lote: nunca se pierden todas las copias.
 - Desinstalar y borrar archivos exige confirmación. Solo se preseleccionan instaladores de apps ya instaladas.
 - Las actualizaciones solo se instalan si coinciden el hash publicado y la firma de la app instalada.
-- Sin telemetría. El único tráfico es a `api.github.com` y a la descarga de la release.
+- Sin telemetría. El tráfico es a `api.github.com`, a la descarga de la release y, solo al pulsar «Medir ahora», a los
+  cuatro servidores DNS que se comparan (nombres de webs conocidas, nunca los que visitas).
 - La clave de firma vive fuera del repositorio. SHA-256 del certificado:
   `83668f394d4e6ef54cffdcfcbf47eeefafc361f2fd0a953f4ccf3bd1cf199773`
 
@@ -23,3 +24,10 @@
 - **Restos de apps:** el proceso privilegiado comprueba otra vez que la app no está instalada, para ningún usuario y sin distinguir mayúsculas. Si no puede leer la lista de apps, no borra. No sigue enlaces.
 - **Cifras:** solo cuenta como borrado lo que el sistema confirma que ya no está; un error de lectura no equivale a «vacío».
 - **FileProvider:** no exportado; abre un único archivo en otra app, con permiso de solo lectura.
+
+## Permisos y red (0.4.0)
+- **Permisos:** al proceso privilegiado solo viaja la posición en una lista cerrada (`Sensitive`), nunca el nombre de un permiso. Se quita el grupo entero: si quedara uno, Android podría devolver los demás sin preguntar. Se da por quitado cuando PackageManager lo confirma.
+- **Identidad compartida:** permisos y límite de datos van por uid. El proceso privilegiado saca todos los paquetes del uid y rechaza el cambio si alguno está protegido.
+- **Papeles:** solo teclado, pantalla de inicio, SMS, teléfono, asistente, autorrelleno y VPN impiden quitar permisos. Accesibilidad, notificaciones y administración no: son los accesos que busca una app maliciosa.
+- **DNS** (`DnsSwitch`): todo cambio se anota antes de escribir y se prueba resolviendo nombres de verdad. Si en 10 segundos no funciona, vuelve el valor original. Si la app muere a mitad, lo resuelve en segundos una tarea que arranca a la vez que el cambio, o la siguiente vez que Shizuku esté activo. Un DNS puesto a mano después nunca se pisa.
+- **Cliente DoT:** comprueba que el certificado es del servidor pedido; hay prueba con uno ajeno.

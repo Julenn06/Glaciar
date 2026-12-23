@@ -1,0 +1,86 @@
+package com.julen.glaciar.domain
+
+/** Cómo ha acabado un cambio de DNS. [STUCK] es el único grave: no funciona y tampoco se ha podido devolver el anterior. */
+enum class DnsOutcome { CHANGED, REVERTED, STUCK, NOT_APPLIED }
+
+/** Último servidor puesto por Glaciar. [unchecked] = hay un cambio a medias: hasta resolverlo no se da nada por bueno. */
+data class DnsMark(val host: String? = null, val unchecked: Boolean = false)
+
+/** Tiene que sobrevivir a la muerte del proceso. */
+interface DnsMemory {
+    suspend fun get(): DnsMark
+    suspend fun set(mark: DnsMark)
+}
+
+/**
+ * Cambia el DNS privado sin dejar nunca el móvil sin internet: muchas redes bloquean el DNS cifrado, y puesto ahí no
+ * resuelve nada. Anota el cambio antes de escribir, lo prueba con la red real y, si no funciona o la app muere a mitad,
+ * vuelve al valor original. No es seguro entre hilos: quien lo usa tiene que hacerlo de uno en uno.
+ */
+class DnsSwitch(
+    private val settings: ReversibleSettings,
+    private val store: OriginalStore,
+    private val memory: DnsMemory,
+    private val read: suspend () -> Map<SettingKey, String?>?,
+    private val works: suspend (String) -> Boolean,
+) {
+    suspend fun use(host: String): DnsOutcome {
+        if (!undo()) return if (memory.get().unchecked) DnsOutcome.STUCK else DnsOutcome.NOT_APPLIED
+        val current = read() ?: return DnsOutcome.NOT_APPLIED
+        memory.set(DnsMark(host, unchecked = true))
+        if (!settings.apply(SCOPE, targets(host), current)) {
+            if (store.saved(SCOPE).isNotEmpty()) return DnsOutcome.STUCK
+            memory.set(DnsMark())
+            return DnsOutcome.NOT_APPLIED
+        }
+        if (works(host)) {
+            memory.set(DnsMark(host))
+            return DnsOutcome.CHANGED
+        }
+        return if (restore()) DnsOutcome.REVERTED else DnsOutcome.STUCK
+    }
+
+    /** Vuelve al original. Si entretanto alguien ha puesto otro a mano, ese es el que vale: se olvida lo guardado y no se toca. */
+    suspend fun undo(): Boolean {
+        if (store.saved(SCOPE).isEmpty()) return true
+        val current = read() ?: return false
+        val mark = memory.get()
+        if (!mark.unchecked && !isSet(mark.host ?: AD_BLOCK_HOST, current)) {
+            store.forget(SCOPE)
+            memory.set(DnsMark())
+            return true
+        }
+        // Devolverlo son dos escrituras: si se corta entre ellas, así se sabe que hay que terminarlo.
+        memory.set(mark.copy(unchecked = true))
+        return restore()
+    }
+
+    /** Resuelve un cambio que quedó a medias. False = todavía no se puede (sin Shizuku) y hay que reintentarlo. */
+    suspend fun recover(): Boolean {
+        val mark = memory.get()
+        if (!mark.unchecked) return true
+        val current = read() ?: return false
+        val host = mark.host
+        if (host != null && isSet(host, current) && works(host)) {
+            memory.set(DnsMark(host))
+            return true
+        }
+        return restore()
+    }
+
+    private suspend fun restore(): Boolean = settings.restore(SCOPE).also { if (it) memory.set(DnsMark()) }
+
+    private fun isSet(host: String, current: Map<SettingKey, String?>) = targets(host).all { (key, value) -> current[key] == value }
+
+    companion object {
+        /** El mismo que usaba el ajuste de AdGuard hasta la 0.3.0, para poder deshacerlo tras actualizar. */
+        const val SCOPE = "tweak:AD_BLOCK_DNS"
+        const val AD_BLOCK_HOST = "dns.adguard-dns.com"
+        private val HOST = SettingKey(SettingsTable.GLOBAL, "private_dns_specifier")
+        private val MODE = SettingKey(SettingsTable.GLOBAL, "private_dns_mode")
+        val keys = listOf(HOST, MODE)
+
+        /** El servidor va antes que el modo: activar el modo sin servidor deja el móvil sin DNS. */
+        fun targets(host: String): List<Pair<SettingKey, String>> = listOf(HOST to host, MODE to "hostname")
+    }
+}

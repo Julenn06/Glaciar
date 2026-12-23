@@ -7,8 +7,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.julen.glaciar.domain.DnsMark
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.store by preferencesDataStore("glaciar")
@@ -33,6 +35,8 @@ class Preferences(private val context: Context) {
         val unusedDays = intPreferencesKey("unused_days")
         val lastCheck = longPreferencesKey("last_update_check")
         val available = stringPreferencesKey("available_version")
+        val dnsHost = stringPreferencesKey("dns_host")
+        val dnsUnchecked = booleanPreferencesKey("dns_unchecked")
     }
 
     val flow: Flow<Prefs> = context.store.data.map { p ->
@@ -45,6 +49,12 @@ class Preferences(private val context: Context) {
             availableVersion = p[K.available],
         )
     }.distinctUntilChanged()
+
+    suspend fun dnsMark(): DnsMark = context.store.data.first().let { DnsMark(it[K.dnsHost], it[K.dnsUnchecked] ?: false) }
+    suspend fun setDnsMark(mark: DnsMark) = context.store.edit {
+        if (mark.host == null) it.remove(K.dnsHost) else it[K.dnsHost] = mark.host!!
+        it[K.dnsUnchecked] = mark.unchecked
+    }.let { }
 
     suspend fun setTheme(value: ThemeMode) = context.store.edit { it[K.theme] = value.name }.let { }
     suspend fun setLivingBackground(value: Boolean) = context.store.edit { it[K.living] = value }.let { }

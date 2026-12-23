@@ -130,17 +130,22 @@ class AppsRepository(
         val resolver = context.contentResolver
         fun components(value: String?) = value.orEmpty().split(':').mapNotNullTo(found) { it.substringBefore('/').takeIf(String::isNotBlank) }
         runCatching { components(Settings.Secure.getString(resolver, Settings.Secure.DEFAULT_INPUT_METHOD)) }
-        runCatching { components(Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)) }
         // Trabajan sin abrirse nunca: autorrelleno, contraseñas, asistente, pago por contacto y VPN permanente.
         SILENT_ROLES.forEach { key -> runCatching { components(Settings.Secure.getString(resolver, key)) } }
-        runCatching { found += NotificationManagerCompat.getEnabledListenerPackages(context) }
         runCatching { pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName?.let(found::add) }
         runCatching { Telephony.Sms.getDefaultSmsPackage(context)?.let(found::add) }
         runCatching { context.getSystemService(TelecomManager::class.java).defaultDialerPackage?.let(found::add) }
+        val essential = found.toSet()
+        runCatching { components(Settings.Secure.getString(resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)) }
+        runCatching { found += NotificationManagerCompat.getEnabledListenerPackages(context) }
         runCatching { context.getSystemService(DevicePolicyManager::class.java).activeAdmins?.forEach { found += it.packageName } }
         runCatching { WallpaperManager.getInstance(context).wallpaperInfo?.packageName?.let(found::add) }
-        ActiveRoles(found)
+        ActiveRoles(found, essential)
     }
+
+    /** Las demás apps con la misma identidad (paquete y nombre): Android aplica los permisos y el límite de datos a todas a la vez. */
+    fun sharing(app: AppInfo): Map<String, String> = pm.getPackagesForUid(app.uid).orEmpty().filter { it != app.packageName }
+        .associateWith { pkg -> runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))).toString() }.getOrDefault(pkg) }
 
     /** Ejecuta y comprueba el estado real en PackageManager: el código de salida de `pm` no es fiable en Android 17. */
     suspend fun uninstall(app: AppInfo): OpResult = act(app, Op.UNINSTALL, HistoryKind.UNINSTALL, app.totalBytes ?: 0) { !isInstalled(app.packageName) }

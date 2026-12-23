@@ -45,9 +45,7 @@ object Tweaks {
             SettingTarget(s("upload_debug_log_pref"), "0", requireExisting = true),
         )),
         Tweak(TweakId.AD_BLOCK_DNS, TweakGroup.PRIVACY, false, listOf(
-            // El servidor va antes que el modo: activar el modo sin servidor deja el móvil sin DNS.
-            SettingTarget(g("private_dns_specifier"), "dns.adguard-dns.com"),
-            SettingTarget(g("private_dns_mode"), "hostname"),
+            *DnsSwitch.targets(DnsSwitch.AD_BLOCK_HOST).map { (key, value) -> SettingTarget(key, value) }.toTypedArray(),
         )),
     )
 

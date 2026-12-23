@@ -25,6 +25,8 @@ normal y resplandor alpino si se calienta.
 | | Fotos repetidas | Tomas casi iguales y capturas viejas, a la papelera y recuperables durante 30 días |
 | | WhatsApp | Vídeos, fotos, audios y estados por antigüedad; nunca mensajes ni copias de seguridad |
 | | Restos de apps | Carpetas de apps ya desinstaladas y carpetas vacías |
+| | Privacidad | Qué apps tienen cámara, micrófono, ubicación, SMS… y cuándo los usaron; accesos especiales |
+| | Datos y DNS | Datos gastados por app, límite en segundo plano y prueba de velocidad de DNS |
 | | Segundo plano | Apps que se saltan el ahorro de batería, autoarranque de HyperOS y apps limitadas |
 | Ajustes | Compatibilidad | Comprueba qué funciona de verdad en tu móvil y permite copiar un informe sin datos personales |
 | | Buscar actualizaciones | Consulta las releases de este repositorio, verifica el hash y la firma, e instala |

@@ -14,7 +14,9 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +38,8 @@ enum class Tool(val icon: ImageVector, @StringRes val title: Int, @StringRes val
     PHOTOS(Icons.Rounded.PhotoLibrary, R.string.tool_photos, R.string.tool_photos_text),
     CHATS(Icons.Rounded.Forum, R.string.tool_chats, R.string.tool_chats_text),
     LEFTOVERS(Icons.Rounded.FolderOff, R.string.tool_leftovers, R.string.tool_leftovers_text),
+    PRIVACY(Icons.Rounded.PrivacyTip, R.string.tool_privacy, R.string.tool_privacy_text),
+    NETWORK(Icons.Rounded.NetworkCheck, R.string.tool_network, R.string.tool_network_text),
     BACKGROUND(Icons.Rounded.Bedtime, R.string.tool_background, R.string.tool_background_text),
 }
 
@@ -66,5 +70,7 @@ fun ToolScreen(tool: Tool, container: AppContainer, onBack: () -> Unit) = when (
     Tool.PHOTOS -> PhotosScreen(container, onBack)
     Tool.CHATS -> ChatsScreen(container, onBack)
     Tool.LEFTOVERS -> LeftoversScreen(container, onBack)
+    Tool.PRIVACY -> PrivacyScreen(container, onBack)
+    Tool.NETWORK -> NetworkScreen(container, onBack)
     Tool.BACKGROUND -> BackgroundScreen(container, onBack)
 }

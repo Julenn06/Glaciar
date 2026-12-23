@@ -52,7 +52,7 @@ class Optimizer(
     suspend fun run(plan: TuneUpPlan, steps: Set<TuneUpStep>, automatic: Boolean = false, onStep: (TuneUpStep) -> Unit = {}): TuneUpResult {
         val memory = if (TuneUpStep.MEMORY in steps && plan.closable.isNotEmpty()) { onStep(TuneUpStep.MEMORY); cleaner.closeBackground(plan.closable, automatic) } else null
         val cache = if (TuneUpStep.CACHE in steps) { onStep(TuneUpStep.CACHE); cleaner.trimCaches(automatic) } else null
-        val applied = if (TuneUpStep.TWEAKS in steps && plan.tweaks.isNotEmpty()) { onStep(TuneUpStep.TWEAKS); tweaks.apply(plan.tweaks, automatic) } else null
+        val applied = if (TuneUpStep.TWEAKS in steps && plan.tweaks.isNotEmpty()) { onStep(TuneUpStep.TWEAKS); tweaks.apply(plan.tweaks, automatic).count } else null
         return TuneUpResult(cache, memory, applied)
     }
 }

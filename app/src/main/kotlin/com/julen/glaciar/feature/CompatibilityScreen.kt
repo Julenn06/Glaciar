@@ -1,0 +1,150 @@
+package com.julen.glaciar.feature
+
+import android.content.ClipData
+import android.content.Context
+import android.os.Build
+import android.text.format.Formatter
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.julen.glaciar.AppContainer
+import com.julen.glaciar.BuildConfig
+import com.julen.glaciar.R
+import com.julen.glaciar.core.shizuku.ShizukuState
+import com.julen.glaciar.domain.SettingsAllowList
+import com.julen.glaciar.domain.TweakState
+import com.julen.glaciar.domain.Tweaks
+import com.julen.glaciar.ui.component.Hint
+import com.julen.glaciar.ui.component.ListRow
+import com.julen.glaciar.ui.component.LocalScreenPadding
+import com.julen.glaciar.ui.component.ResultLine
+import com.julen.glaciar.ui.component.SectionTitle
+import com.julen.glaciar.ui.component.SoftButton
+import com.julen.glaciar.ui.glass.Panel
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+/** Una comprobación hecha ahora mismo en este móvil. [detail] es lo leído, no lo que se espera. */
+private data class Check(@StringRes val section: Int, val label: String, val detail: String, val works: Boolean)
+
+/** Solo lee. No incluye apps instaladas, cuentas ni identificadores, para que el informe se pueda compartir. */
+private suspend fun inspect(container: AppContainer, context: Context): List<Check> {
+    val none = context.getString(R.string.compat_none)
+    val shizuku = container.shizuku.state.value as? ShizukuState.Ready
+    // Sin Shizuku no se puede leer: es distinto de que el móvil no lo tenga.
+    val unread = if (shizuku == null) context.getString(R.string.compat_unread) else none
+    val thermal = container.monitor.readThermal()
+    fun sensor(@StringRes label: Int, value: Float?) =
+        Check(R.string.compat_sensors, context.getString(label), value?.let { context.getString(R.string.degrees, it) } ?: unread, value != null)
+
+    val rates = context.display.supportedModes.map { it.refreshRate.roundToInt() }.distinct().sorted().joinToString(" · ")
+    val keys = container.privileged.takeIf { shizuku != null }?.readSettings(SettingsAllowList.refreshKeys)
+    val states = container.tweaks.takeIf { shizuku != null }?.states()
+    val cache = container.cleaner.totalCache()
+    return buildList {
+        add(Check(R.string.compat_base, "Shizuku", shizuku?.let { "API ${it.apiVersion}" } ?: context.getString(R.string.shizuku_off), shizuku != null))
+        add(Check(R.string.compat_base, context.getString(R.string.compat_cache), cache?.let { Formatter.formatShortFileSize(context, it) } ?: none, cache != null))
+        add(Check(R.string.compat_base, context.getString(R.string.compat_rates), "$rates Hz", true))
+        add(sensor(R.string.sensor_battery, thermal.battery))
+        add(sensor(R.string.sensor_skin, thermal.skin))
+        add(sensor(R.string.sensor_cpu, thermal.cpuMax))
+        add(sensor(R.string.sensor_gpu, thermal.gpuMax))
+        if (keys != null) SettingsAllowList.refreshKeys.forEach { add(Check(R.string.compat_refresh, it.name, keys[it] ?: none, keys[it] != null)) }
+        if (states != null) Tweaks.all.forEach { tweak ->
+            val state = states[tweak.id]
+            val text = when (state) {
+                TweakState.APPLIED -> R.string.tweak_applied
+                TweakState.NOT_APPLIED -> R.string.compat_available
+                else -> R.string.compat_none
+            }
+            add(Check(R.string.compat_tweaks, context.getString(tweak.id.title), context.getString(text), state != null && state != TweakState.UNAVAILABLE))
+        }
+    }
+}
+
+private fun deviceLine() = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} · ${Build.VERSION.INCREMENTAL}"
+
+private fun report(context: Context, checks: List<Check>): String = buildString {
+    appendLine("Glaciar ${BuildConfig.VERSION_NAME}")
+    appendLine(deviceLine())
+    checks.groupBy { it.section }.forEach { (section, list) ->
+        appendLine().appendLine(context.getString(section))
+        list.forEach { appendLine("${if (it.works) "✓" else "–"} ${it.label}: ${it.detail}") }
+    }
+}
+
+@Composable
+fun CompatibilityScreen(container: AppContainer, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val access = rememberAccess(container)
+    var checks by remember { mutableStateOf<List<Check>?>(null) }
+    var copied by remember { mutableStateOf(false) }
+    // También sin permisos: justo entonces interesa ver qué falta.
+    LifecycleResumeEffect(access) {
+        val job = scope.launch(container.onError) { checks = inspect(container, context) }
+        onPauseOrDispose { job.cancel() }
+    }
+
+    LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item("title") { BackTitle(stringResource(R.string.compat_title), onBack) }
+        item("access") { AccessCard(container, access) }
+        item("summary") {
+            Panel {
+                Text(deviceLine(), style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+                Hint(stringResource(R.string.compat_text))
+                Spacer(Modifier.height(14.dp))
+                SoftButton(
+                    stringResource(R.string.compat_copy),
+                    {
+                        val text = report(context, checks.orEmpty())
+                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Glaciar", text))); copied = true }
+                    },
+                    Modifier.fillMaxWidth(), enabled = checks != null,
+                )
+                ResultLine(if (copied) stringResource(R.string.compat_copied) else null)
+            }
+        }
+        checks?.groupBy { it.section }?.forEach { (section, list) ->
+            item("s$section", contentType = "section") { SectionTitle(stringResource(section)) }
+            list.forEach { check ->
+                item("$section:${check.label}", contentType = "check") {
+                    ListRow(
+                        check.label, check.detail,
+                        leading = {
+                            Icon(
+                                if (check.works) Icons.Rounded.CheckCircle else Icons.Rounded.RemoveCircleOutline,
+                                stringResource(if (check.works) R.string.compat_yes else R.string.compat_no),
+                                tint = if (check.works) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+}

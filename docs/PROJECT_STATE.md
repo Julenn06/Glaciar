@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-**Fase:** primera versión pública (0.1.0). Funciona de principio a fin en emulador; falta validarla en el móvil real.
+**Fase:** versión pública 0.1.1. Funciona de principio a fin en emulador; falta validarla en el móvil real.
 
 ## Verificado (emulador Android 17, Shizuku 13.6.0, versión firmada con R8)
 - 27 pruebas de dominio y lint sin avisos.

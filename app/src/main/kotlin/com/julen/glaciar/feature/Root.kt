@@ -72,6 +72,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object MainRoute : NavKey
 @Serializable data object SettingsRoute : NavKey
 @Serializable data object HistoryRoute : NavKey
+@Serializable data object CompatibilityRoute : NavKey
 
 const val TAB_HOME = 0
 const val TAB_CLEAN = 1
@@ -135,8 +136,11 @@ private fun Shell(container: AppContainer, prefs: Prefs) {
                         }
                         entry<SettingsRoute> {
                             CompositionLocalProvider(LocalScreenPadding provides padding(24.dp)) {
-                                SettingsScreen(container, prefs, onBack = { backStack.removeLastOrNull() }, openHistory = { backStack.add(HistoryRoute) })
+                                SettingsScreen(container, prefs, onBack = { backStack.removeLastOrNull() }, openHistory = { backStack.add(HistoryRoute) }, openCompatibility = { backStack.add(CompatibilityRoute) })
                             }
+                        }
+                        entry<CompatibilityRoute> {
+                            CompositionLocalProvider(LocalScreenPadding provides padding(24.dp)) { CompatibilityScreen(container, onBack = { backStack.removeLastOrNull() }) }
                         }
                         entry<HistoryRoute> {
                             CompositionLocalProvider(LocalScreenPadding provides padding(24.dp)) { HistoryScreen(container, onBack = { backStack.removeLastOrNull() }) }

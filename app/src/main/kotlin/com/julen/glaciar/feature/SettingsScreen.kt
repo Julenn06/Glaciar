@@ -67,7 +67,7 @@ import com.julen.glaciar.ui.glass.Panel
 import kotlinx.coroutines.launch
 
 @Composable
-private fun BackTitle(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
+internal fun BackTitle(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack)
         Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
@@ -76,7 +76,7 @@ private fun BackTitle(title: String, onBack: () -> Unit, trailing: @Composable (
 }
 
 @Composable
-fun SettingsScreen(container: AppContainer, prefs: Prefs, onBack: () -> Unit, openHistory: () -> Unit) {
+fun SettingsScreen(container: AppContainer, prefs: Prefs, onBack: () -> Unit, openHistory: () -> Unit, openCompatibility: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val update by container.updater.state.collectAsStateWithLifecycle()
@@ -104,6 +104,7 @@ fun SettingsScreen(container: AppContainer, prefs: Prefs, onBack: () -> Unit, op
             }
         }
         item("history") { Panel(onClick = openHistory) { Text(stringResource(R.string.history), style = MaterialTheme.typography.titleSmall); Hint(stringResource(R.string.history_text)) } }
+        item("compat") { Panel(onClick = openCompatibility) { Text(stringResource(R.string.compat_title), style = MaterialTheme.typography.titleSmall); Hint(stringResource(R.string.compat_hint)) } }
         item("about") {
             Panel {
                 val state = shizuku

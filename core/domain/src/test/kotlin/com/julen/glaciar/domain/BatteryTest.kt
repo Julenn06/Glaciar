@@ -47,8 +47,8 @@ class BatteryTest {
     }
 
     @Test fun `vatios con microamperios y con miliamperios, sin importar el signo`() {
-        assertEquals(4.0f, BatteryHealth.watts(-1_000_000, 4000))
-        assertEquals(4.0f, BatteryHealth.watts(1000, 4000))
+        assertEquals(4.0f, BatteryHealth.watts(-1_000_000, CurrentUnit.MICROAMPS, 4000))
+        assertEquals(4.0f, BatteryHealth.watts(1000, CurrentUnit.MILLIAMPS, 4000))
     }
 
     @Test fun `listas de excepciones y autoarranque`() {
@@ -56,5 +56,16 @@ class BatteryTest {
         assertEquals(setOf("com.a.b"), AutostartParser.packages("com.a.b\nNo operations.\n"))
         assertTrue(AutostartParser.packages("No operations.").isEmpty())
         assertTrue(AutostartParser.packages("java.lang.IllegalArgumentException: Bad operation #10008\n\tat android.os.Binder.execTransact(Binder.java:1301)").isEmpty())
+    }
+}
+
+class CurrentUnitTest {
+    @Test fun `enchufado y lleno no se inventa una potencia`() {
+        // 5 000 µA de goteo parecían 5 A: 20 W que no existían.
+        assertEquals(null, BatteryHealth.unit(5_000, plugged = true, known = null))
+        assertEquals(CurrentUnit.MICROAMPS, BatteryHealth.unit(-450_000, plugged = false, known = null))
+        assertEquals(CurrentUnit.MICROAMPS, BatteryHealth.unit(5_000, plugged = true, known = CurrentUnit.MICROAMPS))
+        assertEquals(CurrentUnit.MILLIAMPS, BatteryHealth.unit(-450, plugged = false, known = null))
+        assertEquals(CurrentUnit.MICROAMPS, BatteryHealth.unit(900_000, plugged = true, known = CurrentUnit.MILLIAMPS), "una lectura grande corrige lo supuesto")
     }
 }

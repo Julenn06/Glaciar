@@ -21,12 +21,17 @@ class DnsSwitchTest {
                 override suspend fun save(scope: String, position: Int, original: OriginalSetting) { saved[original.key] = original }
                 override suspend fun saved(scope: String) = saved.values.toList()
                 override suspend fun forget(scope: String) = saved.clear()
+                override suspend fun forget(scope: String, key: SettingKey) { saved.remove(key) }
             }
             val memory = object : DnsMemory {
                 override suspend fun get() = mark
                 override suspend fun set(mark: DnsMark) { this@Phone.mark = mark }
             }
-            dns = DnsSwitch(ReversibleSettings({ k, v -> writable.also { if (it) values[k] = v } }, store), store, memory, { values.takeIf { writable }?.toMap() }) {
+            val port = object : SettingsPort {
+                override suspend fun write(key: SettingKey, value: String?) = writable.also { if (it) values[key] = value }
+                override suspend fun read(keys: List<SettingKey>) = values.takeIf { writable }?.toMap()
+            }
+            dns = DnsSwitch(ReversibleSettings(port, store), store, memory, { values.takeIf { writable }?.toMap() }) {
                 if (dieOnCheck) error("proceso muerto")
                 it in reachable
             }
@@ -56,6 +61,13 @@ class DnsSwitchTest {
         assertEquals(false, phone.dns.recover(), "sin Shizuku hay que reintentar"); assertTrue(phone.mark.unchecked)
         phone.writable = true
         assertTrue(phone.dns.recover()); assertEquals<Pair<String?, String?>>(null to null, phone.now())
+    }
+
+    @Test fun `si muere entre las dos escrituras recupera el servidor anterior`() = runBlocking {
+        val phone = Phone(mode to "opportunistic", host to "mio.example")
+        phone.saved[host] = OriginalSetting(host, "mio.example"); phone.values[host] = "dns.google"; phone.mark = DnsMark("dns.google", unchecked = true)
+        assertTrue(phone.dns.recover())
+        assertEquals<Pair<String?, String?>>("opportunistic" to "mio.example", phone.now()); assertTrue(phone.saved.isEmpty())
     }
 
     @Test fun `si al volver ya funciona se queda`() = runBlocking {

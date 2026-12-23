@@ -13,7 +13,7 @@ import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** Qué se hizo. El nombre se guarda en la base de datos: no renombrar. */
-enum class HistoryKind { CACHE, MEMORY, FILES, TWEAKS, COMPILE, COOLING, UNINSTALL, DISABLE, ENABLE, RESTRICT, SKIPPED, DOZE, AUTOSTART, PHOTOS, LEFTOVERS, DATA, PERMISSION, STRESS, GAME }
+enum class HistoryKind { CACHE, MEMORY, FILES, TWEAKS, COMPILE, COOLING, UNINSTALL, DISABLE, ENABLE, RESTRICT, SKIPPED, DOZE, AUTOSTART, PHOTOS, LEFTOVERS, DATA, PERMISSION, STRESS, GAME, ARCHIVE, BROUGHT_BACK }
 
 /** [bytes] y [count] son cantidades medidas después de actuar, nunca estimaciones. */
 @Entity(tableName = "history")
@@ -38,7 +38,7 @@ data class SavedSetting(val scope: String, val keyTable: String, val name: Strin
 interface GlaciarDao {
     @Insert suspend fun addHistory(entry: HistoryEntry)
     @Query("SELECT * FROM history ORDER BY at DESC LIMIT 300") fun history(): Flow<List<HistoryEntry>>
-    @Query("SELECT COALESCE(SUM(bytes), 0) FROM history WHERE kind IN ('CACHE', 'FILES', 'UNINSTALL', 'LEFTOVERS')") fun freedStorage(): Flow<Long>
+    @Query("SELECT COALESCE(SUM(bytes), 0) FROM history WHERE kind IN ('CACHE', 'FILES', 'UNINSTALL', 'LEFTOVERS', 'ARCHIVE')") fun freedStorage(): Flow<Long>
     @Query("SELECT * FROM history WHERE kind = 'STRESS' ORDER BY at DESC LIMIT 6") fun stressTests(): Flow<List<HistoryEntry>>
     @Query("DELETE FROM history") suspend fun clearHistory()
 
@@ -47,6 +47,7 @@ interface GlaciarDao {
     @Query("SELECT * FROM saved_setting WHERE scope = :scope ORDER BY position") suspend fun saved(scope: String): List<SavedSetting>
     @Query("SELECT DISTINCT scope FROM saved_setting") fun savedScopes(): Flow<List<String>>
     @Query("DELETE FROM saved_setting WHERE scope = :scope") suspend fun forget(scope: String)
+    @Query("DELETE FROM saved_setting WHERE scope = :scope AND keyTable = :table AND name = :name") suspend fun forget(scope: String, table: String, name: String)
 }
 
 @Database(entities = [HistoryEntry::class, SavedSetting::class], version = 1, exportSchema = true)

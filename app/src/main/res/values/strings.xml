@@ -43,7 +43,6 @@
     <string name="compat_available">Available, not applied</string>
     <string name="compat_yes">Works</string>
     <string name="compat_no">Not available</string>
-    <string name="tools">Tools</string>
     <string name="tool_battery">Battery</string>
     <string name="tool_battery_text">Health, live watts and which apps drain most</string>
     <string name="tool_background">Background</string>
@@ -74,7 +73,7 @@
     <string name="battery_since">In %1$s off the charger: %2$d mAh. Tap an app to limit it.</string>
     <string name="battery_empty">No data yet: Android starts from zero on every charge.</string>
     <string name="battery_awake">kept the phone awake for %1$s</string>
-    <string name="background_doze">No saving</string>
+    <string name="background_doze">No limits</string>
     <string name="background_doze_text">They are allowed to bypass battery saving. Remove it from those that do not need to alert you instantly.</string>
     <string name="background_autostart">Autostart</string>
     <string name="background_autostart_text">HyperOS lets them start on their own. Messaging apps need it to alert you; the rest hardly ever do.</string>
@@ -122,7 +121,6 @@
     <string name="photos_screenshots_text">Oldest to newest. Hold one to view it.</string>
     <string name="photos_select_rest">Select all but the best</string>
     <string name="photos_select_old">Select those older than 30 days</string>
-    <string name="photos_select_none">Clear selection</string>
     <string name="photos_restore">Restore them</string>
     <string name="photos_best">Best</string>
     <string name="chats_all">All</string>
@@ -151,7 +149,6 @@
     <string name="empty_folders_action">Delete empty folders</string>
     <string name="junk_trashed">Already in the trash</string>
     <string name="measuring">Measuring…</string>
-    <string name="no_data">No data</string>
     <string name="photos_failed">The photos could not be read</string>
     <string name="photos_changed">Something changed in the gallery: check the selection before sending it.</string>
     <string name="photos_confirm">You can restore them for 30 days. After that Android deletes them for good.</string>
@@ -249,7 +246,7 @@
     <string name="stress_title">How much does it slow down?</string>
     <string name="stress_text">Runs every core flat out for 3 minutes and measures how much work they do each second. The phone will get warm and use some battery.</string>
     <string name="stress_how">It stops by itself if the battery reaches 45 °C, if Android reports severe heat or if you leave this screen. Do not leave it plugged in: charging also adds heat.</string>
-    <string name="stress_saver">Battery saver is on: do not compare this result with one without it.</string>
+    <string name="stress_saver">Battery saver is on and slows down the processor: turn it off to run the test.</string>
     <string name="stress_start">Start, 3 minutes</string>
     <string name="stress_again">Run it again</string>
     <string name="stress_stop">Stop</string>
@@ -290,6 +287,100 @@
     <string name="game_saver_text">60% resolution, up to 30 frames</string>
     <string name="game_other">Profile set by another app</string>
     <string name="compat_games">Game profiles</string>
+    <string name="select_all">All</string>
+    <string name="select_none">None</string>
+    <string name="option_selected">Selected</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_nothing">Nothing matches that name.</string>
+    <string name="sort_by">Sort by: %1$s</string>
+    <string name="sort_size">Size</string>
+    <string name="sort_unused">Longest unused</string>
+    <string name="sort_new">Newest</string>
+    <string name="sort_cache">Cache</string>
+    <string name="sort_name">Name</string>
+    <string name="group_space">Space</string>
+    <string name="group_energy">Battery</string>
+    <string name="group_control">Privacy and network</string>
+    <string name="group_power">Performance</string>
+    <string name="tune_unreadable">Could not be measured</string>
+    <string name="tune_unreadable_text">Not read: %1$s. Try measuring again.</string>
+    <string name="result_cache_unmeasured">Caches cleared. How much was freed could not be measured.</string>
+    <string name="result_cache_none">Android found no caches to clear</string>
+    <string name="result_memory_none">No app was closed</string>
+    <string name="result_files_none">No file could be deleted</string>
+    <string name="cache_unreadable">The cache could not be measured</string>
+    <string name="cache_share">%1$d%% of the total</string>
+    <string name="memory_loading">Measuring the memory of each app…</string>
+    <string name="files_found">found</string>
+    <string name="files_open_hint">Hold a file to open it and see what it is.</string>
+    <string name="apps_all">All</string>
+    <string name="apps_gone">Removed</string>
+    <string name="apps_search">Search for an app</string>
+    <string name="apps_unreadable">The list of apps could not be read</string>
+    <string name="apps_pick_hint">Tap one to see its page, or tick several.</string>
+    <string name="apps_short_history">Android does not keep that much usage history yet, so some may be missing.</string>
+    <string name="apps_gone_text">The ones you archived or removed. Tap one to bring it back.</string>
+    <string name="apps_gone_empty">Apps you archive will appear here so you can bring them back with your data.</string>
+    <string name="gone_archived">Archived: your data is kept</string>
+    <string name="gone_removed">Preinstalled, removed</string>
+    <string name="action_bring_back">Bring back</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_archive">Archive</string>
+    <string name="action_archive_n">Archive %1$d</string>
+    <string name="action_remove_n">Remove %1$d</string>
+    <string name="action_compile">Open faster</string>
+    <string name="action_export">Save APK</string>
+    <string name="confirm_archive">The app is removed but your data and its icon are kept. When you bring it back, the store downloads it again.</string>
+    <string name="confirm_remove">It is removed from the phone with its data. It is a factory app, so you can bring it back from Removed, without the data.</string>
+    <string name="batch_archived">Archived %1$d of %2$d</string>
+    <string name="batch_disabled">Disabled %1$d of %2$d</string>
+    <string name="batch_enabled">Enabled %1$d of %2$d</string>
+    <string name="batch_removed">Removed %1$d of %2$d</string>
+    <string name="back_done">%1$s is back on the phone</string>
+    <string name="back_asked">I asked the store to download %1$s. If it does not start, open the store and confirm it there.</string>
+    <string name="app_compiled_already">%1$s was already compiled</string>
+    <string name="app_no_profile">%1$s has no usage profile yet: Android will compile it as you use it more.</string>
+    <string name="back_failed">%1$s could not be brought back</string>
+    <string name="app_version">Version %1$s</string>
+    <string name="app_dates">Installed %1$s · updated %2$s</string>
+    <string name="app_from">Installed from %1$s</string>
+    <string name="app_from_factory">Came with the phone</string>
+    <string name="app_from_unknown">Unknown installer</string>
+    <string name="app_archived">%1$s archived</string>
+    <string name="app_compiled">%1$s compiled for your phone</string>
+    <string name="app_exported">Saved to Downloads/Glaciar: %1$s</string>
+    <string name="app_export_failed">%1$s could not be saved</string>
+    <string name="app_has_role">%1$s is performing a system role and was left alone</string>
+    <string name="app_roles_unknown">It could not be checked whether %1$s performs a system role, so it was left alone</string>
+    <string name="background_remove_action">Remove permission</string>
+    <string name="background_unreadable">Could not read which apps bypass battery saving</string>
+    <string name="battery_loading">Reading the usage of each app…</string>
+    <string name="battery_unreadable">Android did not provide usage per app</string>
+    <string name="privacy_unreadable">Permissions could not be read</string>
+    <string name="privacy_confirm">They will lose it right away and the app may close. If they need it, they will ask you again.</string>
+    <string name="chats_loading">Looking for WhatsApp files…</string>
+    <string name="storage_search">Search for a file</string>
+    <string name="leftovers_loading">Comparing folders with your apps…</string>
+    <string name="data_loading">Reading Android’s count…</string>
+    <string name="games_loading">Reading the profile of each game…</string>
+    <string name="games_unreadable">Games could not be read</string>
+    <string name="photos_trash_action">Move to trash</string>
+    <string name="tweaks_loading">Reading your phone’s settings…</string>
+    <string name="compile_unreadable">Could not find out which apps are not compiled yet.</string>
+    <string name="compile_stopped">Stopped. Apps already compiled stay that way.</string>
+    <string name="history_cache">Caches cleared</string>
+    <string name="history_loading">Reading the history…</string>
+    <string name="compat_failed">The check could not finish. Leave and come back to repeat it.</string>
+    <string name="stress_saving">Battery saver kicked in during the test and the result would not be reliable.</string>
+    <string name="cooling_stuck_title">Settings still to restore</string>
+    <string name="cooling_stuck">Cool mode ended, but the system did not allow some setting to be restored. Glaciar keeps trying; check that Shizuku is running.</string>
+    <string name="cooling_restore_now">Restore now</string>
+    <string name="cooling_not_ready">Shizuku is not responding, so cool mode was not started.</string>
+    <string name="cooling_not_restored">The settings from last time have to be restored first. Nothing new was changed.</string>
+    <string name="cooling_nothing_left">The screen was already at 60 Hz and battery saver was on: there is nothing left to lower.</string>
+    <string name="cooling_refresh_ignored">60 Hz was requested, but the screen is still at %1$d Hz</string>
+    <string name="cooling_lost">Shizuku stopped, so cool mode ended.</string>
+    <string name="extra_google">Optional Google app</string>
     <string name="open_settings">Open settings</string>
     <string name="degrees">%1$.1f °C</string>
     <string name="days_short">%1$s d</string>
@@ -344,7 +435,7 @@
     <string name="cache_left">What is left are files Android counts as cache but apps keep reserved: the button in Settings does not clear them either.</string>
     <string name="cache_action">Clear caches</string>
     <string name="cache_by_app">Who takes it</string>
-    <string name="cache_row_hint">Tap to open its page in Settings</string>
+    <string name="cache_row_hint">Tap one to open its page in Settings: there you can clear just that one.</string>
     <string name="memory_available">Memory available of %1$s</string>
     <string name="memory_text">Android uses free memory on purpose, so having it full is not bad. Close only what you will not use: opening it again also costs battery.</string>
     <string name="memory_action">Close and recover up to %1$s</string>
@@ -355,22 +446,20 @@
     <string name="files_title">Files you can drop</string>
     <string name="files_text">It compares the real content of your files. Duplicates match byte for byte.</string>
     <string name="files_scan">Scan</string>
-    <string name="files_rescan">Rescan</string>
-    <string name="files_selected">selected for deletion</string>
+    <string name="files_rescan">Scan again</string>
     <string name="files_empty">No unnecessary files found.</string>
-    <string name="files_confirm_text">%1$s will be deleted forever. They do not go to the bin.</string>
+    <string name="files_confirm_text">%1$s will be deleted forever. They do not go to the trash.</string>
     <string name="junk_apk_installed">Installers of apps you already have</string>
     <string name="junk_apk_other">Other installers</string>
     <string name="junk_temporary">Temporary leftovers and logs</string>
     <string name="junk_large">Files over 200 MB</string>
     <string name="junk_duplicate">Identical copies (the oldest is kept)</string>
     <string name="apps_unused">Unused</string>
-    <string name="apps_heavy">Heaviest</string>
     <string name="apps_factory">Preinstalled</string>
     <string name="apps_loading">Measuring your apps…</string>
     <string name="apps_unused_empty">No app has gone unopened that long. Recently installed ones do not count.</string>
-    <string name="apps_heavy_text">Apps you installed, sorted by size</string>
-    <string name="apps_factory_text">Factory extras you can disable without breaking the system. It is reversible: you can enable them again here.</string>
+    <string name="apps_factory_text">Factory extras you can disable without breaking the system: they stop draining and disappear, and you can enable them again here. Android 17 no longer allows removing them completely without root.</string>
+    <string name="apps_factory_text_remove">Factory extras you can disable or remove without breaking the system. Those you remove can be restored from Removed.</string>
     <string name="apps_factory_empty">No known factory extras left on your phone.</string>
     <string name="used_ago">Used %1$s</string>
     <string name="moments_ago">moments ago</string>
@@ -384,7 +473,7 @@
     <string name="action_info">System page</string>
     <string name="restrict_note">Restricting an app in the background saves battery, but its notifications may arrive late.</string>
     <string name="confirm_uninstall">The app and all its data are deleted. This cannot be undone.</string>
-    <string name="confirm_disable">It will disappear and stop working until you enable it again under Preinstalled.</string>
+    <string name="confirm_disable">The app stops showing and working, but is not deleted. You can enable it again under Preinstalled at any time.</string>
     <string name="app_uninstalled">%1$s uninstalled</string>
     <string name="app_disabled">%1$s disabled</string>
     <string name="app_enabled">%1$s enabled</string>
@@ -392,7 +481,6 @@
     <string name="app_allowed">%1$s can work in the background again</string>
     <string name="app_failed">The system did not allow the change for %1$s</string>
     <string name="app_protected">%1$s is protected because the system needs it</string>
-    <string name="batch_result">Uninstalled %1$d of %2$d</string>
     <string name="extra_ads">Serves ads in Xiaomi apps</string>
     <string name="extra_telemetry">Sends usage statistics</string>
     <string name="extra_store">Xiaomi store or promotions</string>
@@ -421,7 +509,7 @@
     <string name="cpu_title">What is using the processor</string>
     <string name="cpu_text" formatted="false">100% equals one full core. Tick the ones to close when cool mode starts.</string>
     <string name="cpu_closable">Can be closed</string>
-    <string name="cpu_system">The system needs it</string>
+    <string name="cpu_system">System or in use</string>
     <string name="tweaks_all_done">Your phone is already well tuned</string>
     <string name="tweaks_all_done_text">All recommended settings are active.</string>
     <string name="tweaks_pending_text">They are checked after being applied and you can undo each one.</string>
@@ -472,6 +560,7 @@
     <string name="history_clear_text">The recovered total is also reset.</string>
     <string name="history_cooling">Cool mode: from %1$.1f to %2$.1f °C</string>
     <string name="history_skipped">Maintenance skipped: Shizuku was not running</string>
+    <string name="history_skipped_unread">Maintenance skipped: Android did not answer the measurements</string>
     <string name="about_title">About</string>
     <string name="about_text">No ads, no accounts and no data sent. The internet is only used to look for updates on GitHub. Independent project, not affiliated with Xiaomi.</string>
     <string name="about_code">View the code</string>
@@ -501,6 +590,34 @@
         <item quantity="one">Move %1$d photo to the trash?</item>
         <item quantity="other">Move %1$d photos to the trash?</item>
     </plurals>
+    <plurals name="apps_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="files_selected_n">
+        <item quantity="one">%1$d file · %2$s</item>
+        <item quantity="other">%1$d files · %2$s</item>
+    </plurals>
+    <plurals name="photos_selected">
+        <item quantity="one">%1$d photo · %2$s</item>
+        <item quantity="other">%1$d photos · %2$s</item>
+    </plurals>
+    <plurals name="leftovers_selected">
+        <item quantity="one">%1$d folder · %2$s</item>
+        <item quantity="other">%1$d folders · %2$s</item>
+    </plurals>
+    <plurals name="and_more">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
+    <plurals name="result_missing">
+        <item quantity="one">%1$d did not work</item>
+        <item quantity="other">%1$d did not work</item>
+    </plurals>
+    <plurals name="history_photos">
+        <item quantity="one">%1$d photo moved to trash, %2$s</item>
+        <item quantity="other">%1$d photos moved to trash, %2$s</item>
+    </plurals>
     <plurals name="files_count">
         <item quantity="one">%1$d file</item>
         <item quantity="other">%1$d files</item>
@@ -512,10 +629,6 @@
     <plurals name="photos_captures">
         <item quantity="one">%1$d screenshot · %2$s</item>
         <item quantity="other">%1$d screenshots · %2$s</item>
-    </plurals>
-    <plurals name="photos_trash">
-        <item quantity="one">Move %1$d to trash · %2$s</item>
-        <item quantity="other">Move %1$d to trash · %2$s</item>
     </plurals>
     <plurals name="photos_trashed">
         <item quantity="one">%1$d photo in the trash. Android deletes it after 30 days, freeing %2$s</item>
@@ -540,10 +653,6 @@
     <plurals name="apps_count">
         <item quantity="one">%1$d app</item>
         <item quantity="other">%1$d apps</item>
-    </plurals>
-    <plurals name="background_remove">
-        <item quantity="one">Remove permission from %1$d app</item>
-        <item quantity="other">Remove permission from %1$d apps</item>
     </plurals>
     <plurals name="tune_memory_line">
         <item quantity="one">%1$d background app (%2$s)</item>
@@ -592,10 +701,6 @@
     <plurals name="apps_unused_summary">
         <item quantity="one">in %1$d app not opened for %2$d days or more</item>
         <item quantity="other">in %1$d apps not opened for %2$d days or more</item>
-    </plurals>
-    <plurals name="apps_uninstall_n">
-        <item quantity="one">Uninstall %1$d app</item>
-        <item quantity="other">Uninstall %1$d apps</item>
     </plurals>
     <plurals name="tweaks_pending">
         <item quantity="one">%1$d improvement pending</item>

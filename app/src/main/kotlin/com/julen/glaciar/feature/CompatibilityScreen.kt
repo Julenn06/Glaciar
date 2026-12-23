@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.os.Build
 import android.text.format.Formatter
+import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
@@ -38,12 +39,14 @@ import com.julen.glaciar.domain.TweakState
 import com.julen.glaciar.domain.Tweaks
 import com.julen.glaciar.ui.component.Hint
 import com.julen.glaciar.ui.component.ListRow
+import com.julen.glaciar.ui.component.Loading
 import com.julen.glaciar.ui.component.LocalScreenPadding
 import com.julen.glaciar.ui.component.ResultLine
 import com.julen.glaciar.ui.component.SectionTitle
 import com.julen.glaciar.ui.component.SoftButton
 import com.julen.glaciar.ui.glass.Panel
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** Una comprobación hecha ahora mismo en este móvil. [detail] es lo leído, no lo que se espera. */
@@ -116,9 +119,13 @@ fun CompatibilityScreen(container: AppContainer, onBack: () -> Unit) {
     val access = rememberAccess(container)
     var checks by remember { mutableStateOf<List<Check>?>(null) }
     var copied by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     // También sin permisos: justo entonces interesa ver qué falta.
     LifecycleResumeEffect(access) {
-        val job = scope.launch(container.onError) { checks = inspect(container, context) }
+        failed = false
+        val job = scope.launch {
+            try { checks = inspect(container, context) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Glaciar", "No se pudo comprobar", e); failed = checks == null }
+        }
         onPauseOrDispose { job.cancel() }
     }
 
@@ -142,6 +149,7 @@ fun CompatibilityScreen(container: AppContainer, onBack: () -> Unit) {
                 ResultLine(if (copied) stringResource(R.string.compat_copied) else null)
             }
         }
+        if (checks == null) item("loading") { if (failed) Hint(stringResource(R.string.compat_failed)) else Loading(stringResource(R.string.measuring), rows = 6) }
         checks?.groupBy { it.section }?.forEach { (section, list) ->
             item("s$section", contentType = "section") { SectionTitle(stringResource(section)) }
             list.forEach { check ->

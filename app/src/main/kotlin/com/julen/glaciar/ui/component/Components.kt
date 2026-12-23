@@ -5,7 +5,6 @@ import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -14,11 +13,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +36,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -50,8 +50,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +63,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -76,11 +76,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.julen.glaciar.R
 import com.julen.glaciar.core.system.AppsRepository
 import com.julen.glaciar.ui.glass.LocalIceBackdrop
@@ -144,6 +148,13 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
 fun Hint(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+/** Texto corto en un hueco fijo: con la letra del sistema muy grande se encoge antes que partir una palabra por la mitad. */
+@Composable
+fun FitText(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, align: TextAlign = TextAlign.Start) = Text(
+    text, modifier, color, style = style, textAlign = align, maxLines = if (text.any(Char::isWhitespace)) 2 else 1, overflow = TextOverflow.Ellipsis,
+    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+)
+
 /** Botón principal: una gota teñida del color de marca, opaca lo justo para que el texto siempre contraste. */
 @Composable
 fun GlassButton(
@@ -174,7 +185,7 @@ fun GlassButton(
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.5.dp)
             else if (icon != null) Icon(icon, null, Modifier.size(20.dp))
             if (busy || icon != null) Spacer(Modifier.width(10.dp))
-            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -193,7 +204,7 @@ fun SoftButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
             .clickable(interaction, null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+    ) { Text(text, color = color, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable
@@ -220,19 +231,21 @@ fun GlassIconButton(icon: ImageVector, description: String, onClick: () -> Unit,
 @Composable
 fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    BoxWithConstraints(
-        modifier.fillMaxWidth().height(48.dp).clip(Capsule()).background(glassTint(0.55f)).border(1.dp, glassRim(), Capsule()).padding(4.dp),
+    val lens = scheme.primary.copy(alpha = 0.22f)
+    val position = animateFloatAsState(selected.toFloat(), if (LocalReducedMotion.current) tween(0) else spring(0.75f, 420f), label = "segment")
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp).height(IntrinsicSize.Min).clip(Capsule()).background(glassTint(0.55f)).border(1.dp, glassRim(), Capsule()).padding(4.dp)
+            .drawBehind {
+                val cell = size.width / options.size
+                val x = if (layoutDirection == LayoutDirection.Rtl) size.width - cell * (position.value + 1) else cell * position.value
+                drawRoundRect(lens, Offset(x, 0f), Size(cell, size.height), CornerRadius(size.height / 2))
+            }.selectableGroup(),
     ) {
-        val cell = maxWidth / options.size
-        val x = animateDpAsState(cell * selected, if (LocalReducedMotion.current) tween(0) else spring(0.75f, 420f), label = "segment")
-        Box(Modifier.offset { IntOffset(x.value.roundToPx(), 0) }.width(cell).fillMaxHeight().background(scheme.primary.copy(alpha = 0.22f), Capsule()))
-        Row(Modifier.fillMaxWidth().fillMaxHeight().selectableGroup()) {
-            options.forEachIndexed { i, label ->
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().selectable(i == selected, remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(i) },
-                    contentAlignment = Alignment.Center,
-                ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (i == selected) scheme.primary else scheme.onSurfaceVariant, maxLines = 1) }
-            }
+        options.forEachIndexed { i, label ->
+            Box(
+                Modifier.weight(1f).fillMaxHeight().selectable(i == selected, remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(i) }.padding(horizontal = 4.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { FitText(label, MaterialTheme.typography.labelLarge, color = if (i == selected) scheme.primary else scheme.onSurfaceVariant, align = TextAlign.Center) }
         }
     }
 }
@@ -253,7 +266,9 @@ fun LevelTube(fraction: Float, modifier: Modifier = Modifier, color: Color = Mat
 
 @Composable
 fun AppIcon(packageName: String, apps: AppsRepository, size: Dp = 42.dp) {
-    val icon by produceState<ImageBitmap?>(apps.cachedIcon(packageName), packageName) { if (value == null) value = apps.icon(packageName) }
+    // Con la app como clave: si la fila pasa a ser de otra, no se queda un instante con el icono anterior.
+    var icon by remember(packageName) { mutableStateOf(apps.cachedIcon(packageName)) }
+    LaunchedEffect(packageName) { if (icon == null) icon = apps.icon(packageName) }
     val bitmap = icon
     if (bitmap != null) Image(bitmap, null, Modifier.size(size).clip(RoundedRectangle(size * 0.27f)))
     else Box(Modifier.size(size).clip(RoundedRectangle(size * 0.27f)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)))
@@ -268,10 +283,19 @@ fun ListRow(
     leading: @Composable () -> Unit = {},
     value: String? = null,
     checked: Boolean? = null,
+    /** Con esto la casilla es un objetivo aparte: la fila abre y la casilla marca. */
+    onCheck: (() -> Unit)? = null,
+    onLongClick: Pair<String, () -> Unit>? = null,
+    /** Opción única: TalkBack la anuncia como tal y no como casilla. */
+    single: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val action = when {
-        checked != null && onClick != null -> Modifier.toggleable(checked, role = Role.Checkbox) { onClick() }
+        checked != null && onClick != null && onCheck == null && onLongClick != null -> Modifier
+            .combinedClickable(role = Role.Checkbox, onLongClickLabel = onLongClick.first, onLongClick = onLongClick.second, onClick = onClick)
+            .semantics { toggleableState = ToggleableState(checked) }
+        checked != null && onClick != null && single -> Modifier.selectable(checked, role = Role.RadioButton, onClick = onClick)
+        checked != null && onClick != null && onCheck == null -> Modifier.toggleable(checked, role = Role.Checkbox) { onClick() }
         onClick != null -> Modifier.clickable(role = Role.Button, onClick = onClick)
         else -> Modifier
     }
@@ -282,11 +306,14 @@ fun ListRow(
     ) {
         leading()
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
         if (value != null) Text(value, style = MaterialTheme.typography.labelLarge.tabular, maxLines = 1)
-        if (checked != null) CheckDrop(checked)
+        if (checked != null) {
+            if (onCheck == null) CheckDrop(checked)
+            else Box(Modifier.size(48.dp).clip(CircleShape).toggleable(checked, role = Role.Checkbox) { onCheck() }.semantics { contentDescription = title }, Alignment.Center) { CheckDrop(checked) }
+        }
     }
 }
 
@@ -319,9 +346,14 @@ fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, 
     )
 }
 
-/** Curva con lo medido en esta sesión. No interpola huecos ni inventa el principio. */
+/**
+ * Curva con lo medido en esta sesión. No interpola huecos ni inventa el principio.
+ * @param live lo último queda siempre a la derecha y lo anterior se va alejando. Falso para una prueba que empieza y acaba.
+ */
 @Composable
-fun LiveChart(samples: List<Float>, description: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, target: Float? = null, floor: Float = Float.MAX_VALUE) {
+fun LiveChart(
+    samples: List<Float>, description: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, target: Float? = null, floor: Float = Float.MAX_VALUE, live: Boolean = true,
+) {
     val guide = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
     val path = remember { Path() }
     Canvas(modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = description }) {
@@ -330,11 +362,13 @@ fun LiveChart(samples: List<Float>, description: String, modifier: Modifier = Mo
         val high = maxOf(samples.max(), target ?: 0f) + 1f
         fun y(v: Float) = size.height * (1 - (v - low) / (high - low))
         target?.let { drawLine(guide, Offset(0f, y(it)), Offset(size.width, y(it)), 2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 12f))) }
-        val step = size.width / (maxOf(samples.size, 24) - 1)
+        val edge = 6.dp.toPx()
+        val step = (size.width - edge) / (maxOf(samples.size, 24) - 1)
+        fun x(i: Int) = if (live) size.width - edge - (samples.size - 1 - i) * step else i * step
         path.rewind()
-        samples.forEachIndexed { i, v -> if (i == 0) path.moveTo(0f, y(v)) else path.lineTo(i * step, y(v)) }
+        samples.forEachIndexed { i, v -> if (i == 0) path.moveTo(x(0), y(v)) else path.lineTo(x(i), y(v)) }
         drawPath(path, color, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(color, 5.dp.toPx(), Offset((samples.size - 1) * step, y(samples.last())))
+        drawCircle(color, 5.dp.toPx(), Offset(x(samples.lastIndex), y(samples.last())))
     }
 }
 

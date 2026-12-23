@@ -8,10 +8,12 @@ import com.julen.glaciar.core.shizuku.Privileged
 import com.julen.glaciar.domain.DnsMemory
 import com.julen.glaciar.domain.DnsOutcome
 import com.julen.glaciar.domain.DnsSwitch
+import com.julen.glaciar.domain.Link
 import com.julen.glaciar.domain.OriginalSetting
 import com.julen.glaciar.domain.OriginalStore
 import com.julen.glaciar.domain.ReversibleSettings
 import com.julen.glaciar.domain.SettingKey
+import com.julen.glaciar.domain.SettingsPort
 import com.julen.glaciar.domain.SettingsTable
 import com.julen.glaciar.domain.Tweak
 import com.julen.glaciar.domain.TweakId
@@ -33,13 +35,18 @@ class SettingsWriter(privileged: Privileged, private val dao: GlaciarDao) {
             OriginalSetting(SettingKey(SettingsTable.entries.first { it.id == s.keyTable }, s.name), s.value)
         }
         override suspend fun forget(scope: String) = dao.forget(scope)
+        override suspend fun forget(scope: String, key: SettingKey) = dao.forget(scope, key.table.id, key.name)
     }
-    val settings = ReversibleSettings({ key, value -> privileged.writeSetting(key, value).ok }, store)
+    private val port = object : SettingsPort {
+        override suspend fun write(key: SettingKey, value: String?) = privileged.writeSetting(key, value).ok
+        override suspend fun read(keys: List<SettingKey>) = privileged.readSettings(keys)
+    }
+    val settings = ReversibleSettings(port, store)
 
-    suspend fun apply(scope: String, values: List<Pair<SettingKey, String>>, current: Map<SettingKey, String?>): Boolean =
-        withContext(NonCancellable) { settings.apply(scope, values, current) }
+    suspend fun apply(scope: String, values: List<Pair<SettingKey, String>>, current: Map<SettingKey, String?>, link: Link = Link.TOGETHER): Boolean =
+        withContext(NonCancellable) { settings.apply(scope, values, current, link) }
 
-    suspend fun restore(scope: String): Boolean = withContext(NonCancellable) { settings.restore(scope) }
+    suspend fun restore(scope: String, link: Link = Link.TOGETHER, ours: String? = null): Boolean = withContext(NonCancellable) { settings.restore(scope, link, ours) }
 }
 
 /** @param count los que han quedado activos de los que no lo estaban. @param dns cómo acabó el del DNS, si iba incluido. */

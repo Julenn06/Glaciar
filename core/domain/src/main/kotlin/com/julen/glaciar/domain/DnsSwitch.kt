@@ -28,7 +28,7 @@ class DnsSwitch(
         if (!undo()) return if (memory.get().unchecked) DnsOutcome.STUCK else DnsOutcome.NOT_APPLIED
         val current = read() ?: return DnsOutcome.NOT_APPLIED
         memory.set(DnsMark(host, unchecked = true))
-        if (!settings.apply(SCOPE, targets(host), current)) {
+        if (!settings.apply(SCOPE, targets(host), current, Link.ORDERED)) {
             if (store.saved(SCOPE).isNotEmpty()) return DnsOutcome.STUCK
             memory.set(DnsMark())
             return DnsOutcome.NOT_APPLIED
@@ -75,11 +75,12 @@ class DnsSwitch(
 
     /** ¿Hay algún valor que no es ni el que pone Glaciar ni el original? Entonces lo ha puesto alguien después. */
     private suspend fun isForeign(host: String, current: Map<SettingKey, String?>): Boolean {
-        val originals = store.saved(SCOPE).associate { it.key to it.value }
-        return targets(host).any { (key, value) -> current[key]?.ifEmpty { null }.let { it != value && (key !in originals || it != originals[key]) } }
+        val targets = targets(host).toMap()
+        // Solo lo que llegó a anotarse: si la app murió antes de tocar el modo, que siga como estaba no es cosa de nadie.
+        return store.saved(SCOPE).any { original -> current[original.key]?.ifEmpty { null }.let { it != targets[original.key] && it != original.value } }
     }
 
-    private suspend fun restore(): Boolean = settings.restore(SCOPE).also { if (it) memory.set(DnsMark()) }
+    private suspend fun restore(): Boolean = settings.restore(SCOPE, Link.ORDERED).also { if (it) memory.set(DnsMark()) }
 
     private fun isSet(host: String, current: Map<SettingKey, String?>) = targets(host).all { (key, value) -> current[key] == value }
 

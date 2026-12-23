@@ -21,3 +21,9 @@
 - Los permisos y `restrict-background-blacklist` van por uid: afectan a todas las apps que lo comparten.
 - `cmd game set` solo admite apps con `appCategory="game"` y activa el modo `custom`; `reset` lo devuelve a `standard`.
 - Con «DNS privado» fijo y el puerto 853 bloqueado, Android no resuelve ningún nombre: no hay vuelta automática al normal.
+- `pm uninstall --user 0` de una app de fábrica exige root en Android 17 («only root can delete system app for a particular
+  user»). La comprobación está en `PackageManagerShellCommand` de `android17-release`, no en la 16. `pm disable-user` sí va.
+- `cmd package compile -m speed-profile` responde «Success» aunque la app no tenga perfil y se quede en `verify`: hay que
+  releer `dumpsys package dexopt`. Con `-m speed` sí compila siempre (Signal: 14,7 s y 184 MB de código compilado).
+- Si muere el servidor de Shizuku, el proceso del servicio de usuario sigue vivo y su binder responde. Si muere la app,
+  Shizuku llama a `destroy()`; si mueren los dos, solo se entera quien haya hecho `linkToDeath` sobre la app.

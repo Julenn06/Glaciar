@@ -19,7 +19,27 @@ class PoliciesTest {
             app("com.sinDatos.app", null), app("com.sistema.app", old, system = true), app("com.teclado.app", old),
             app("com.google.android.gms", old),
         )
-        assertEquals(listOf("com.vieja.app"), UnusedApps.find(apps, now, 30, ActiveRoles(setOf("com.teclado.app"))).map { it.packageName })
+        assertEquals(listOf("com.vieja.app"), UnusedApps.find(apps, now, 30, ActiveRoles(setOf("com.teclado.app")), historySince = 0).map { it.packageName })
+    }
+
+    @Test fun `sin historial suficiente, no haberla visto no es no haberla usado`() {
+        val apps = listOf(app("com.sinRegistro.app", 0), app("com.antigua.app", now - 60 * UnusedApps.DAY))
+        val short = now - 10 * UnusedApps.DAY
+        assertEquals(listOf("com.antigua.app"), UnusedApps.find(apps, now, 30, noRoles, short).map { it.packageName })
+        assertEquals(2, UnusedApps.find(apps, now, 30, noRoles, now - 90 * UnusedApps.DAY).size)
+    }
+
+    @Test fun `del sistema solo se quita lo revisado`() {
+        assertTrue(RemovalPolicy.canRemove("com.spotify.music", isSystem = false))
+        assertTrue(RemovalPolicy.canRemove("com.miui.msa.global", isSystem = true))
+        assertFalse(RemovalPolicy.canRemove("com.xiaomi.desconocida", isSystem = true))
+        assertFalse(RemovalPolicy.canRemove("com.google.android.gms", isSystem = false))
+        // Todo lo del catálogo se tiene que poder quitar: si no, se ofrecería algo que luego se rechaza.
+        FactoryExtras.catalog.keys.forEach { assertTrue(RemovalPolicy.canRemove(it, isSystem = true), it) }
+    }
+
+    @Test fun `las funciones activas se leen pero nunca se escriben`() = SettingsAllowList.roleKeys.forEach {
+        assertTrue(SettingsAllowList.canRead(it)); assertFalse(SettingsAllowList.canWrite(it, "com.a.b/.C")); assertFalse(SettingsAllowList.canWrite(it, null))
     }
 
     @Test fun `no propone cerrar apps recientes, pequeñas, de sistema ni con un papel activo`() {
@@ -33,7 +53,7 @@ class PoliciesTest {
     }
 
     @Test fun `los paquetes criticos y la propia app estan protegidos`() {
-        listOf("android", "com.android.systemui", "com.miui.home", "com.julen.glaciar.debug", "com.android.providers.media", "moe.shizuku.privileged.api")
+        listOf("android", "com.android.systemui", "com.miui.home", "com.julen.glaciar.debug", "com.android.providers.media", "com.android.permissioncontroller", "com.android.networkstack.tethering", "com.miui.packageinstaller", "moe.shizuku.privileged.api")
             .forEach { assertTrue(ProtectedPackages.isProtected(it), it) }
         assertFalse(ProtectedPackages.isProtected("com.spotify.music"))
         // Un extra desactivable nunca puede ser a la vez un paquete protegido.

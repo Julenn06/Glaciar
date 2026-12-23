@@ -39,6 +39,7 @@ class PerformanceTest {
         assertEquals(StressRules.Stop.BATTERY_LOW, StressRules.mustStop(30f, 0, 19, charging = false))
         assertNull(StressRules.mustStop(30f, 0, 19, charging = true))
         assertEquals(StressRules.Stop.NO_SENSOR, StressRules.mustStop(null, 0, 50, charging = false))
+        assertEquals(StressRules.Stop.SAVING, StressRules.mustStop(30f, 0, 50, charging = false, saving = true))
     }
 
     @Test fun `reconoce el perfil de cada juego`() {

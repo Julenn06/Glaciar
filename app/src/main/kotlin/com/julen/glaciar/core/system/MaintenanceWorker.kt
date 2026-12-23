@@ -16,23 +16,20 @@ import com.julen.glaciar.GlaciarApp
 import com.julen.glaciar.R
 import com.julen.glaciar.core.data.HistoryEntry
 import com.julen.glaciar.core.data.HistoryKind
-import com.julen.glaciar.core.shizuku.ShizukuState
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 
-/** Mantenimiento diario mientras el móvil carga. Si Shizuku no está activo lo anota: no finge haberlo hecho. */
+/** Mantenimiento diario mientras el móvil carga. Si no puede hacerlo lo anota con su motivo (count 1 = Shizuku respondía, pero no se pudo medir). */
 class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as GlaciarApp).container
-        val ready = withTimeoutOrNull(10_000) { container.shizuku.state.first { it is ShizukuState.Ready } } != null
-        val plan = if (ready) container.optimizer.plan() else null
-        if (plan == null) {
-            container.dao.addHistory(HistoryEntry(at = System.currentTimeMillis(), kind = HistoryKind.SKIPPED.name, automatic = true))
+        val connected = container.privileged.awaitReady(10_000)
+        val plan = if (connected) container.optimizer.plan() else null
+        if (plan == null || (plan.cacheBytes == null && plan.closable == null)) {
+            container.dao.addHistory(HistoryEntry(at = System.currentTimeMillis(), kind = HistoryKind.SKIPPED.name, count = if (connected) 1 else 0, automatic = true))
             return Result.success()
         }
         val steps = buildSet {
-            if (plan.cacheBytes >= TuneUpPlan.MIN_AUTOMATIC_CACHE) add(TuneUpStep.CACHE)
+            if ((plan.cacheBytes ?: 0) >= TuneUpPlan.MIN_AUTOMATIC_CACHE) add(TuneUpStep.CACHE)
             add(TuneUpStep.MEMORY)
         }
         val result = container.optimizer.run(plan, steps, automatic = true)
@@ -47,7 +44,7 @@ class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineW
         fun size(bytes: Long) = Formatter.formatShortFileSize(applicationContext, bytes)
         val text = listOfNotNull(
             if (freed > 0) applicationContext.getString(R.string.result_cache, size(freed)) else null,
-            if (memory != null && closed > 0) applicationContext.resources.getQuantityString(R.plurals.result_memory, closed, closed, size(memory.freedBytes)) else null,
+            if (memory != null && closed > 0) applicationContext.resources.getQuantityString(R.plurals.result_memory, closed, closed, size(memory.freedBytes ?: 0)) else null,
         ).joinToString("\n")
         NotificationManagerCompat.from(applicationContext).notify(
             8,

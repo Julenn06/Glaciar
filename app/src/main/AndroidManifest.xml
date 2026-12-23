@@ -57,6 +57,8 @@
             </intent-filter>
         </service>
 
+        <receiver android:name=".core.system.CoolingAlarm" android:exported="false" />
+
         <!-- Resultado de la instalación de una actualización (solo Intents explícitos). -->
         <receiver android:name=".core.update.InstallResultReceiver" android:exported="false" />
 

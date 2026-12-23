@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +52,7 @@ import com.julen.glaciar.ui.component.GlassIconButton
 import com.julen.glaciar.ui.component.Hint
 import com.julen.glaciar.ui.component.LevelTube
 import com.julen.glaciar.ui.component.ListRow
+import com.julen.glaciar.ui.component.Loading
 import com.julen.glaciar.ui.component.LocalScreenPadding
 import com.julen.glaciar.ui.component.SectionTitle
 import com.julen.glaciar.ui.component.Segments
@@ -78,7 +78,7 @@ fun SettingsScreen(container: AppContainer, prefs: Prefs, onBack: () -> Unit, op
     val scope = rememberCoroutineScope()
     val update by container.updater.state.collectAsStateWithLifecycle()
     val shizuku by container.shizuku.state.collectAsStateWithLifecycle()
-    fun setAuto(on: Boolean) { scope.launch { container.preferences.setAutoMaintenance(on); MaintenanceWorker.schedule(context, on) } }
+    fun setAuto(on: Boolean) { container.scope.launch { container.preferences.setAutoMaintenance(on); MaintenanceWorker.schedule(context, on) } }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { setAuto(true) }
 
     LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -174,7 +174,7 @@ fun HistoryScreen(container: AppContainer, onBack: () -> Unit) {
                 if (!entries.isNullOrEmpty()) GlassIconButton(Icons.Rounded.DeleteSweep, stringResource(R.string.history_clear), { confirm = true })
             }
         }
-        val list = entries ?: return@LazyColumn
+        val list = entries ?: run { item("loading") { Loading(stringResource(R.string.history_loading)) }; return@LazyColumn }
         if (list.isEmpty()) item("empty") { SectionTitle(stringResource(R.string.history_empty)) }
         items(list, key = { it.id }, contentType = { "entry" }) { e -> ListRow(entryText(e), ago(e.at) + if (e.automatic) " · " + stringResource(R.string.history_auto) else "") }
     }
@@ -185,17 +185,19 @@ fun HistoryScreen(container: AppContainer, onBack: () -> Unit) {
 private fun entryText(e: HistoryEntry): String {
     val label = e.label.orEmpty()
     return when (HistoryKind.entries.firstOrNull { it.name == e.kind }) {
-        HistoryKind.CACHE -> stringResource(R.string.result_cache, bytes(e.bytes))
+        HistoryKind.CACHE -> if (e.bytes > 0) stringResource(R.string.result_cache, bytes(e.bytes)) else stringResource(R.string.history_cache)
         HistoryKind.MEMORY -> pluralStringResource(R.plurals.result_memory, e.count, e.count, bytes(e.bytes))
         HistoryKind.FILES -> pluralStringResource(R.plurals.result_files, e.count, e.count, bytes(e.bytes))
         HistoryKind.TWEAKS -> pluralStringResource(R.plurals.result_tweaks, e.count, e.count)
         HistoryKind.COMPILE -> pluralStringResource(R.plurals.result_compile, e.count, e.count)
         HistoryKind.COOLING -> stringResource(R.string.history_cooling, e.bytes / 10f, e.count / 10f)
         HistoryKind.UNINSTALL -> stringResource(R.string.app_uninstalled, label)
+        HistoryKind.ARCHIVE -> stringResource(R.string.app_archived, label)
+        HistoryKind.BROUGHT_BACK -> stringResource(R.string.back_done, label)
         HistoryKind.DISABLE -> stringResource(R.string.app_disabled, label)
         HistoryKind.ENABLE -> stringResource(R.string.app_enabled, label)
         HistoryKind.RESTRICT -> stringResource(R.string.app_restricted, label)
-        HistoryKind.PHOTOS -> pluralStringResource(R.plurals.photos_trashed, e.count, e.count, bytes(e.bytes))
+        HistoryKind.PHOTOS -> pluralStringResource(R.plurals.history_photos, e.count, e.count, bytes(e.bytes))
         HistoryKind.LEFTOVERS -> pluralStringResource(R.plurals.leftovers_result, e.count, e.count, bytes(e.bytes))
         HistoryKind.DATA -> stringResource(R.string.data_off_done, label)
         HistoryKind.PERMISSION -> stringResource(R.string.permission_removed, label)
@@ -203,7 +205,7 @@ private fun entryText(e: HistoryEntry): String {
         HistoryKind.GAME -> stringResource(R.string.game_history, label)
         HistoryKind.DOZE -> stringResource(R.string.doze_off_done, label)
         HistoryKind.AUTOSTART -> stringResource(R.string.autostart_off_done, label)
-        HistoryKind.SKIPPED -> stringResource(R.string.history_skipped)
+        HistoryKind.SKIPPED -> stringResource(if (e.count > 0) R.string.history_skipped_unread else R.string.history_skipped)
         null -> label
     }
 }

@@ -27,7 +27,7 @@ class StressTest(private val monitor: DeviceMonitor, private val dao: GlaciarDao
     /** Motivo por el que ahora mismo no conviene empezar. */
     suspend fun blocker(): StressRules.Stop? {
         val stats = monitor.readStats()
-        return StressRules.mustStop(stats.batteryTemperature ?: monitor.readThermal().battery, stats.thermalStatus, stats.batteryLevel, stats.charging)
+        return StressRules.mustStop(stats.batteryTemperature ?: monitor.readThermal().battery, stats.thermalStatus, stats.batteryLevel, stats.charging, stats.powerSave)
     }
 
     /** Al dejar de escuchar, los hilos paran: salir de la pantalla no puede dejar el móvil calentándose. */
@@ -58,7 +58,7 @@ class StressTest(private val monitor: DeviceMonitor, private val dao: GlaciarDao
                 val work = (count - last) / ((now - at) / 1e9)
                 last = count; at = now
                 val stats = monitor.readStats()
-                val stop = StressRules.mustStop(stats.batteryTemperature ?: thermal.value.battery, stats.thermalStatus, stats.batteryLevel, stats.charging)
+                val stop = StressRules.mustStop(stats.batteryTemperature ?: thermal.value.battery, stats.thermalStatus, stats.batteryLevel, stats.charging, stats.powerSave)
                 // Primero se deja de calentar y después se lee: con Shizuku atascado, la lectura puede tardar.
                 if (stop != null) running.set(false)
                 send(StressTick(StressSample(((now - began) / 1_000_000_000).toInt(), work), before, if (stop == null) thermal.value else monitor.readThermal(), stop))

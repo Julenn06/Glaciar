@@ -1,12 +1,10 @@
 package com.julen.glaciar.feature
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -39,27 +37,33 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julen.glaciar.AppContainer
 import com.julen.glaciar.R
 import com.julen.glaciar.core.system.CleanResult
+import com.julen.glaciar.core.system.DeviceStats
 import com.julen.glaciar.core.system.FileScan
 import com.julen.glaciar.domain.AppInfo
 import com.julen.glaciar.domain.AppMemory
 import com.julen.glaciar.domain.BackgroundPolicy
+import com.julen.glaciar.domain.FileEntry
 import com.julen.glaciar.domain.JunkFile
 import com.julen.glaciar.domain.JunkKind
-import com.julen.glaciar.ui.component.AppIcon
+import com.julen.glaciar.ui.component.AppRow
 import com.julen.glaciar.ui.component.Confirm
+import com.julen.glaciar.ui.component.Failed
 import com.julen.glaciar.ui.component.GlassButton
+import com.julen.glaciar.ui.component.GlassList
 import com.julen.glaciar.ui.component.Hint
 import com.julen.glaciar.ui.component.LevelTube
 import com.julen.glaciar.ui.component.ListRow
-import com.julen.glaciar.ui.component.LocalScreenPadding
+import com.julen.glaciar.ui.component.Loading
 import com.julen.glaciar.ui.component.ResultLine
 import com.julen.glaciar.ui.component.RollingBytes
 import com.julen.glaciar.ui.component.ScreenTitle
 import com.julen.glaciar.ui.component.SectionTitle
 import com.julen.glaciar.ui.component.Segments
+import com.julen.glaciar.ui.component.Selection
 import com.julen.glaciar.ui.component.SoftButton
-import com.julen.glaciar.ui.component.ago
+import com.julen.glaciar.ui.component.TextAction
 import com.julen.glaciar.ui.component.bytes
+import com.julen.glaciar.ui.component.flip
 import com.julen.glaciar.ui.glass.Panel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -71,7 +75,8 @@ data class CleanState(
     val cacheApps: List<AppInfo> = emptyList(),
     val trimming: Boolean = false,
     val cacheResult: CleanResult? = null,
-    val closable: List<Pair<AppInfo, AppMemory>> = emptyList(),
+    /** Null = no se ha podido medir la memoria o saber quién cumple una función. */
+    val closable: List<Pair<AppInfo, AppMemory>>? = null,
     val keep: Set<String> = emptySet(),
     val closing: Boolean = false,
     val memoryResult: CleanResult? = null,
@@ -85,13 +90,18 @@ data class CleanState(
 class CleanViewModel(private val container: AppContainer) : ViewModel() {
     val state = MutableStateFlow(CleanState())
 
-    fun refresh() = viewModelScope.launch(container.onError) {
-        val apps = container.apps.load()
-        val total = container.cleaner.totalCache()
-        val memory = container.cleaner.memoryByUid().orEmpty()
-        val closable = BackgroundPolicy.closable(apps, memory, System.currentTimeMillis(), container.apps.activeRoles())
-        state.update { s ->
-            s.copy(loading = false, cacheTotal = total, closable = closable, cacheApps = apps.filter { (it.cacheBytes ?: 0) > MIN_ROW }.sortedByDescending { it.cacheBytes })
+    fun refresh() { viewModelScope.launch(container.onError) { reload() } }
+
+    private suspend fun reload(freshSizes: Boolean = false) {
+        try {
+            val apps = container.apps.load(freshSizes)
+            val total = container.cleaner.totalCache()
+            val memory = container.cleaner.memoryByUid()
+            val roles = container.apps.activeRoles()
+            val closable = if (memory == null || !roles.complete) null else BackgroundPolicy.closable(apps, memory, System.currentTimeMillis(), roles)
+            state.update { s -> s.copy(cacheTotal = total, closable = closable, cacheApps = apps.filter { (it.cacheBytes ?: 0) > MIN_ROW }.sortedByDescending { it.cacheBytes }) }
+        } finally {
+            state.update { it.copy(loading = false) }
         }
     }
 
@@ -101,18 +111,20 @@ class CleanViewModel(private val container: AppContainer) : ViewModel() {
         container.scope.launch {
             try {
                 val result = container.cleaner.trimCaches()
+                container.monitor.spaceChanged()
                 state.update { it.copy(cacheResult = result) }
             } finally {
                 state.update { it.copy(trimming = false) }
             }
-            refresh()
+            reload(freshSizes = true)
         }
     }
 
-    fun toggleKeep(pkg: String) = state.update { it.copy(keep = if (pkg in it.keep) it.keep - pkg else it.keep + pkg) }
+    fun toggleKeep(pkg: String) = state.update { it.copy(keep = it.keep.flip(pkg)) }
+    fun keepOnly(packages: Set<String>) = state.update { it.copy(keep = packages) }
 
     fun close() {
-        val targets = state.value.run { closable.map { it.first }.filter { it.packageName !in keep } }
+        val targets = state.value.run { closable.orEmpty().map { it.first }.filter { it.packageName !in keep } }
         if (state.value.closing || targets.isEmpty()) return
         state.update { it.copy(closing = true, memoryResult = null) }
         container.scope.launch {
@@ -122,7 +134,7 @@ class CleanViewModel(private val container: AppContainer) : ViewModel() {
             } finally {
                 state.update { it.copy(closing = false) }
             }
-            refresh()
+            reload()
         }
     }
 
@@ -139,7 +151,8 @@ class CleanViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun toggleFile(path: String) = state.update { it.copy(selected = if (path in it.selected) it.selected - path else it.selected + path) }
+    fun toggleFile(path: String) = state.update { it.copy(selected = it.selected.flip(path)) }
+    fun selectFiles(paths: Set<String>) = state.update { it.copy(selected = paths) }
 
     fun delete() {
         val scan = state.value.scan ?: return
@@ -149,6 +162,7 @@ class CleanViewModel(private val container: AppContainer) : ViewModel() {
         container.scope.launch {
             try {
                 val done = container.files.delete(targets)
+                container.monitor.spaceChanged()
                 // Lo borrado desaparece al momento; una copia cuyo original ya no está deja de proponerse.
                 state.update { s ->
                     val left = s.scan?.junk.orEmpty().filter { it.file.path !in done.paths && it.keeper?.path !in done.paths }
@@ -175,55 +189,74 @@ fun CleanScreen(container: AppContainer) {
     var confirmDelete by remember { mutableStateOf(false) }
     WhenVisible(access) { vm.refresh() }
 
-    LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val junk = state.scan?.junk.orEmpty()
+    val picked = junk.filter { it.file.path in state.selected }
+    val selection = if (section != FILES || !filesAccess.value || picked.isEmpty()) null else Selection(
+        summary = pluralStringResource(R.plurals.files_selected_n, picked.size, picked.size, bytes(picked.sumOf { it.file.size })), action = stringResource(R.string.delete),
+        onAction = { confirmDelete = true }, onClear = { vm.selectFiles(emptySet()) }, busy = state.deleting, danger = true,
+    )
+    val result = when (section) { 0 -> state.cacheResult?.let { cacheText(it) }; FILES -> state.fileResult?.let { filesText(it) }; else -> state.memoryResult?.let { memoryText(it) } }
+
+    GlassList(selection = selection, result = result) {
         item("title") { ScreenTitle(stringResource(R.string.tab_clean)) }
         item("segments") {
             Segments(listOf(stringResource(R.string.clean_caches), stringResource(R.string.clean_memory), stringResource(R.string.clean_files)), section, { section = it })
         }
         when {
-            section == 2 -> files(
-                state, container, filesAccess, vm,
-                onDelete = { confirmDelete = true },
-            )
+            section == FILES -> files(state, container, filesAccess, vm, open = context::openFile)
             access != Access.READY -> item("access") { AccessCard(container, access) }
             section == 0 -> caches(state, vm, container, context::openAppInfo)
-            else -> memory(state, vm, container, stats?.memoryAvailable ?: 0, stats?.memoryTotal ?: 0)
+            else -> memory(state, vm, container, stats)
         }
     }
     if (confirmDelete) {
-        val chosen = state.scan?.junk.orEmpty().filter { it.file.path in state.selected }
         Confirm(
-            pluralStringResource(R.plurals.files_confirm_title, chosen.size, chosen.size),
-            stringResource(R.string.files_confirm_text, bytes(chosen.sumOf { it.file.size })),
+            pluralStringResource(R.plurals.files_confirm_title, picked.size, picked.size),
+            stringResource(R.string.files_confirm_text, bytes(picked.sumOf { it.file.size })) + "\n\n" + biggest(picked.map { it.file }),
             stringResource(R.string.delete), onConfirm = vm::delete, onDismiss = { confirmDelete = false }, danger = true,
         )
     }
 }
 
+private const val FILES = 2
+
+/** Los más grandes de lo que se va a borrar, por su nombre: la última ocasión de ver uno que no tocaba. */
+@Composable
+internal fun biggest(files: List<FileEntry>): String {
+    val names = files.sortedByDescending { it.size }.take(4).map { "· ${it.name} (${bytes(it.size)})" }
+    val rest = files.size - names.size
+    return (names + if (rest > 0) listOf(pluralStringResource(R.plurals.and_more, rest, rest)) else emptyList()).joinToString("\n")
+}
+
 private fun LazyListScope.caches(state: CleanState, vm: CleanViewModel, container: AppContainer, openInfo: (String) -> Unit) {
+    if (state.loading && state.cacheTotal == null) { item("cacheLoading") { Loading(stringResource(R.string.apps_loading)) }; return }
+    val total = state.cacheTotal ?: run { item("cacheFailed") { Failed(stringResource(R.string.cache_unreadable), vm::refresh) }; return }
     item("cacheHero") {
         Panel {
             Hint(stringResource(R.string.cache_total))
-            RollingBytes(state.cacheTotal ?: 0, MaterialTheme.typography.displaySmall)
+            RollingBytes(total, MaterialTheme.typography.displaySmall)
             Spacer(Modifier.height(6.dp))
             Hint(stringResource(R.string.cache_text))
-            ResultLine(state.cacheResult?.let { if (it.ok) stringResource(R.string.result_cache, bytes(it.freedBytes)) else stringResource(R.string.result_cache_failed) })
+            ResultLine(state.cacheResult?.let { cacheText(it) })
             if (state.cacheResult?.ok == true) Hint(stringResource(R.string.cache_left))
             Spacer(Modifier.height(16.dp))
-            GlassButton(stringResource(R.string.cache_action), vm::trim, Modifier.fillMaxWidth(), busy = state.trimming, enabled = (state.cacheTotal ?: 0) > 0)
+            GlassButton(stringResource(R.string.cache_action), vm::trim, Modifier.fillMaxWidth(), busy = state.trimming, enabled = total > 0)
         }
     }
     if (state.cacheApps.isNotEmpty()) {
-        item("cacheTitle") { SectionTitle(stringResource(R.string.cache_by_app)) }
+        item("cacheTitle") { SectionTitle(stringResource(R.string.cache_by_app)); Hint(stringResource(R.string.cache_row_hint), Modifier.padding(horizontal = 4.dp)) }
         items(state.cacheApps, key = { it.packageName }, contentType = { "app" }) { app ->
-            ListRow(app.label, stringResource(R.string.cache_row_hint), leading = { AppIcon(app.packageName, container.apps) }, value = bytes(app.cacheBytes ?: 0), onClick = { openInfo(app.packageName) })
+            AppRow(app, container.apps, text = app.cacheBytes?.let { stringResource(R.string.cache_share, (it * 100 / total.coerceAtLeast(1)).toInt().coerceIn(0, 100)) }, value = bytes(app.cacheBytes ?: 0), onClick = { openInfo(app.packageName) })
         }
     }
 }
 
-private fun LazyListScope.memory(state: CleanState, vm: CleanViewModel, container: AppContainer, available: Long, total: Long) {
-    item("memoryHero") {
-        val chosen = state.closable.filter { it.first.packageName !in state.keep }
+private fun LazyListScope.memory(state: CleanState, vm: CleanViewModel, container: AppContainer, stats: DeviceStats?) {
+    if (state.loading && state.closable == null) { item("memoryLoading") { Loading(stringResource(R.string.memory_loading)) }; return }
+    val closable = state.closable ?: run { item("memoryFailed") { Failed(stringResource(R.string.result_memory_failed), vm::refresh) }; return }
+    if (stats != null) item("memoryHero") {
+        val available = stats.memoryAvailable; val total = stats.memoryTotal
+        val chosen = closable.filter { it.first.packageName !in state.keep }
         Panel {
             Hint(stringResource(R.string.memory_available, bytes(total)))
             RollingBytes(available, MaterialTheme.typography.displaySmall)
@@ -231,28 +264,30 @@ private fun LazyListScope.memory(state: CleanState, vm: CleanViewModel, containe
             LevelTube(if (total > 0) (total - available).toFloat() / total else 0f)
             Spacer(Modifier.height(12.dp))
             Hint(stringResource(R.string.memory_text))
-            ResultLine(state.memoryResult?.let { if (it.ok) pluralStringResource(R.plurals.result_memory, it.count, it.count, bytes(it.freedBytes)) else stringResource(R.string.result_memory_failed) })
+            ResultLine(state.memoryResult?.let { memoryText(it) })
             if (chosen.isNotEmpty() || state.closing) {
                 Spacer(Modifier.height(16.dp))
                 GlassButton(stringResource(R.string.memory_action, bytes(chosen.distinctBy { it.first.uid }.sumOf { it.second.privateBytes })), vm::close, Modifier.fillMaxWidth(), busy = state.closing)
             }
         }
     }
-    if (state.closable.isEmpty()) {
-        if (!state.loading) item("memoryEmpty") { Hint(stringResource(R.string.memory_empty), Modifier.padding(8.dp)) }
+    if (closable.isEmpty()) {
+        item("memoryEmpty") { Hint(stringResource(R.string.memory_empty), Modifier.padding(8.dp)) }
     } else {
-        item("memoryTitle") { SectionTitle(stringResource(R.string.memory_apps)) }
-        items(state.closable, key = { it.first.packageName }, contentType = { "app" }) { (app, mem) ->
-            ListRow(
-                app.label, app.lastUsed?.takeIf { it > 0 }?.let { stringResource(R.string.used_ago, ago(it)) } ?: stringResource(R.string.never_opened),
-                leading = { AppIcon(app.packageName, container.apps) }, value = bytes(mem.privateBytes),
-                checked = app.packageName !in state.keep, onClick = { vm.toggleKeep(app.packageName) },
-            )
+        item("memoryTitle") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle(stringResource(R.string.memory_apps), Modifier.weight(1f))
+                val all = closable.none { it.first.packageName in state.keep }
+                TextAction(stringResource(if (all) R.string.select_none else R.string.select_all), { vm.keepOnly(if (all) closable.map { it.first.packageName }.toSet() else emptySet()) }, Modifier.padding(top = 10.dp))
+            }
+        }
+        items(closable, key = { it.first.packageName }, contentType = { "app" }) { (app, mem) ->
+            AppRow(app, container.apps, value = bytes(mem.privateBytes), checked = app.packageName !in state.keep, onClick = { vm.toggleKeep(app.packageName) })
         }
     }
 }
 
-private fun LazyListScope.files(state: CleanState, container: AppContainer, access: MutableState<Boolean>, vm: CleanViewModel, onDelete: () -> Unit) {
+private fun LazyListScope.files(state: CleanState, container: AppContainer, access: MutableState<Boolean>, vm: CleanViewModel, open: (FileEntry) -> Unit) {
     if (!access.value) { item("filesAccess") { FilesAccessCard(container, access) }; return }
     val scan = state.scan
     item("filesHero") {
@@ -264,30 +299,34 @@ private fun LazyListScope.files(state: CleanState, container: AppContainer, acce
                 Spacer(Modifier.height(16.dp))
                 GlassButton(stringResource(R.string.files_scan), vm::scan, Modifier.fillMaxWidth(), busy = state.scanning != null)
             } else {
-                val chosen = scan.junk.filter { it.file.path in state.selected }.sumOf { it.file.size }
                 Hint(pluralStringResource(R.plurals.files_scanned, scan.scannedFiles, scan.scannedFiles))
-                RollingBytes(chosen, MaterialTheme.typography.displaySmall)
-                Hint(stringResource(R.string.files_selected))
-                ResultLine(state.fileResult?.let { pluralStringResource(R.plurals.result_files, it.count, it.count, bytes(it.freedBytes)) })
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    GlassButton(stringResource(R.string.delete), onDelete, Modifier.weight(1f), enabled = state.selected.isNotEmpty(), busy = state.deleting)
-                    SoftButton(stringResource(R.string.files_rescan), vm::scan)
-                }
+                RollingBytes(scan.junk.distinctBy { it.file.path }.sumOf { it.file.size }, MaterialTheme.typography.displaySmall)
+                Hint(stringResource(R.string.files_found))
+                ResultLine(state.fileResult?.let { filesText(it) })
+                Spacer(Modifier.height(14.dp))
+                SoftButton(stringResource(R.string.files_rescan), vm::scan)
             }
         }
     }
     if (scan == null) return
     if (scan.junk.isEmpty()) item("filesEmpty") { Hint(stringResource(R.string.files_empty), Modifier.padding(8.dp)) }
+    else item("filesHint") { Hint(stringResource(R.string.files_open_hint), Modifier.padding(horizontal = 4.dp)) }
     JunkKind.entries.forEach { kind ->
         val group = scan.junk.filter { it.kind == kind }
         if (group.isEmpty()) return@forEach
-        item("kind-$kind") { SectionTitle(stringResource(kind.title)) }
+        item("kind-$kind") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle(stringResource(kind.title), Modifier.weight(1f))
+                val paths = group.map { it.file.path }.toSet()
+                val all = state.selected.containsAll(paths)
+                TextAction(stringResource(if (all) R.string.select_none else R.string.select_all), { vm.selectFiles(if (all) state.selected - paths else state.selected + paths) }, Modifier.padding(top = 10.dp))
+            }
+        }
         items(group, key = { it.file.path }, contentType = { "file" }) { junk ->
             ListRow(
                 junk.file.name, junk.file.path.removePrefix("/storage/emulated/0/").substringBeforeLast('/', ""),
                 leading = { Icon(kind.icon, null, tint = MaterialTheme.colorScheme.primary) }, value = bytes(junk.file.size),
-                checked = junk.file.path in state.selected, onClick = { vm.toggleFile(junk.file.path) },
+                checked = junk.file.path in state.selected, onLongClick = stringResource(R.string.action_open) to { open(junk.file) }, onClick = { vm.toggleFile(junk.file.path) },
             )
         }
     }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Icon
@@ -18,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,10 +33,12 @@ import com.julen.glaciar.domain.TweakId
 import com.julen.glaciar.domain.TweakState
 import com.julen.glaciar.domain.Tweaks
 import com.julen.glaciar.domain.UnusedApps
+import com.julen.glaciar.ui.component.Failed
 import com.julen.glaciar.ui.component.GlassButton
+import com.julen.glaciar.ui.component.GlassList
 import com.julen.glaciar.ui.component.Hint
 import com.julen.glaciar.ui.component.LevelTube
-import com.julen.glaciar.ui.component.LocalScreenPadding
+import com.julen.glaciar.ui.component.Loading
 import com.julen.glaciar.ui.component.ResultLine
 import com.julen.glaciar.ui.component.ScreenTitle
 import com.julen.glaciar.ui.component.SectionTitle
@@ -59,6 +62,9 @@ data class TuneState(
     val slowApps: List<String>? = null,
     val compiling: Pair<Int, Int>? = null,
     val compiled: Int? = null,
+    /** No se ha podido saber qué apps están sin compilar. */
+    val slowFailed: Boolean = false,
+    val stopped: Boolean = false,
     /** Apps que Android ha dejado igual por no tener aún perfil de uso. */
     val withoutProfile: Int = 0,
     val dns: DnsOutcome? = null,
@@ -69,14 +75,16 @@ class TuneViewModel(private val container: AppContainer) : ViewModel() {
     val ours = container.tweaks.changedByUs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     private var compileJob: Job? = null
 
-    fun refresh() = viewModelScope.launch(container.onError) {
+    fun refresh() { read({ state.update { it.copy(unreadable = it.states == null) } }) {
         val states = container.tweaks.states()
         state.update { it.copy(states = states ?: it.states, unreadable = states == null) }
         if (state.value.compiling == null) loadSlowApps()
-    }
+    } }
 
     private suspend fun loadSlowApps() {
-        val slow = container.cleaner.notOptimized() ?: return
+        val slow = container.cleaner.notOptimized()
+        state.update { it.copy(slowFailed = slow == null) }
+        if (slow == null) return
         val recent = System.currentTimeMillis() - 30 * UnusedApps.DAY
         val used = container.apps.load().filter { it.packageName in slow && (it.lastUsed ?: 0) > recent }.sortedByDescending { it.lastUsed }
         state.update { it.copy(slowApps = used.map { a -> a.packageName }) }
@@ -109,19 +117,24 @@ class TuneViewModel(private val container: AppContainer) : ViewModel() {
     fun compile() {
         val packages = state.value.slowApps.orEmpty()
         if (state.value.compiling != null || packages.isEmpty()) return
-        state.update { it.copy(compiling = 0 to packages.size, compiled = null) }
+        state.update { it.copy(compiling = 0 to packages.size, compiled = null, withoutProfile = 0, stopped = false) }
         compileJob = container.scope.launch {
             try {
                 val result = container.cleaner.compile(packages) { done -> state.update { it.copy(compiling = done to packages.size) } }
                 state.update { it.copy(compiled = result.count, withoutProfile = if (result.ok) packages.size - result.count else 0) }
             } finally {
                 state.update { it.copy(compiling = null) }
+                // Aparte: si se ha detenido, esta corrutina ya está cancelada y la cuenta se quedaría en la de antes.
+                container.scope.launch(container.onError) { loadSlowApps() }
             }
-            loadSlowApps()
         }
     }
 
-    fun cancelCompile() = compileJob?.cancel()
+    /** Lo ya compilado se queda compilado: solo se deja de seguir. */
+    fun cancelCompile() {
+        compileJob?.cancel()
+        state.update { it.copy(stopped = true) }
+    }
 }
 
 @Composable
@@ -132,19 +145,19 @@ fun TuneScreen(container: AppContainer) {
     val access = rememberAccess(container)
     WhenVisible(access) { vm.refresh() }
 
-    LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val result = when (val n = state.applied) {
+        null -> if (state.undoFailed) stringResource(R.string.undo_failed) else null
+        0 -> stringResource(state.dns?.message ?: R.string.tweaks_failed)
+        else -> pluralStringResource(R.plurals.result_tweaks, n, n)
+    }
+    GlassList(result = result) {
         item("title") { ScreenTitle(stringResource(R.string.tab_tune)) }
-        if (access != Access.READY) { item("access") { AccessCard(container, access) }; return@LazyColumn }
+        if (access != Access.READY) { item("access") { AccessCard(container, access) }; return@GlassList }
         val states = state.states
         if (states == null) {
-            if (state.unreadable) item("unreadable") {
-                Panel {
-                    Hint(stringResource(R.string.tweaks_unreadable))
-                    Spacer(Modifier.height(14.dp))
-                    SoftButton(stringResource(R.string.retry), { vm.refresh() })
-                }
-            }
-            return@LazyColumn
+            if (state.unreadable) item("unreadable") { Failed(stringResource(R.string.tweaks_unreadable), vm::refresh) }
+            else item("loading") { Loading(stringResource(R.string.tweaks_loading)) }
+            return@GlassList
         }
         val pending = Tweaks.all.filter { it.recommended && states[it.id] == TweakState.NOT_APPLIED }
         item("auto") {
@@ -155,13 +168,7 @@ fun TuneScreen(container: AppContainer) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Hint(stringResource(if (pending.isEmpty()) R.string.tweaks_all_done_text else R.string.tweaks_pending_text))
-                ResultLine(
-                    when (val n = state.applied) {
-                        null -> if (state.undoFailed) stringResource(R.string.undo_failed) else null
-                        0 -> stringResource(state.dns?.message ?: R.string.tweaks_failed)
-                        else -> pluralStringResource(R.plurals.result_tweaks, n, n)
-                    },
-                )
+                ResultLine(result)
                 if (pending.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))
                     GlassButton(stringResource(R.string.tweaks_apply_all), { vm.apply(pending) }, Modifier.fillMaxWidth(), busy = state.busy)
@@ -192,33 +199,38 @@ private fun CompileCard(state: TuneState, vm: TuneViewModel) {
         Hint(
             when {
                 progress != null -> stringResource(R.string.compile_progress, progress.first, progress.second)
+                state.slowFailed -> stringResource(R.string.compile_unreadable)
                 slow == null -> stringResource(R.string.compile_checking)
                 slow.isEmpty() -> stringResource(R.string.compile_none)
                 else -> pluralStringResource(R.plurals.compile_text, slow.size, slow.size)
             },
         )
         if (progress != null) { Spacer(Modifier.height(12.dp)); LevelTube(progress.first.toFloat() / progress.second) }
-        ResultLine(state.compiled?.let { pluralStringResource(R.plurals.result_compile, it, it) })
+        ResultLine(if (state.stopped) stringResource(R.string.compile_stopped) else state.compiled?.let { pluralStringResource(R.plurals.result_compile, it, it) })
         if (state.withoutProfile > 0) Hint(pluralStringResource(R.plurals.compile_no_profile, state.withoutProfile, state.withoutProfile))
-        Spacer(Modifier.height(14.dp))
-        if (progress != null) SoftButton(stringResource(R.string.cancel), { vm.cancelCompile() })
+        if (progress != null || state.slowFailed || !slow.isNullOrEmpty()) Spacer(Modifier.height(14.dp))
+        if (progress != null) SoftButton(stringResource(R.string.cancel), vm::cancelCompile)
+        else if (state.slowFailed) SoftButton(stringResource(R.string.retry), vm::refresh)
         else if (!slow.isNullOrEmpty()) SoftButton(stringResource(R.string.compile_action), vm::compile)
     }
 }
 
 @Composable
 private fun TweakCard(tweak: Tweak, applied: Boolean, ours: Boolean, busy: Boolean, onApply: () -> Unit, onUndo: () -> Unit) {
+    val name = stringResource(tweak.id.title)
+    // Hay un botón igual en cada fila: TalkBack tiene que decir de qué ajuste es.
+    @Composable fun Action(text: String, onClick: () -> Unit) = SoftButton(text, onClick, Modifier.semantics { contentDescription = "$text: $name" }, enabled = !busy)
     Panel(radius = 24.dp, padding = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(tweak.id.title), style = MaterialTheme.typography.titleSmall)
+                Text(name, style = MaterialTheme.typography.titleSmall)
                 Hint(stringResource(tweak.id.text))
                 if (!tweak.recommended && !applied) Text(stringResource(R.string.tweak_optional), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
             }
             when {
-                ours -> SoftButton(stringResource(R.string.undo), onUndo, enabled = !busy)
+                ours -> Action(stringResource(R.string.undo), onUndo)
                 applied -> Icon(Icons.Rounded.CheckCircle, stringResource(R.string.tweak_applied), tint = MaterialTheme.colorScheme.primary)
-                else -> SoftButton(stringResource(R.string.apply), onApply, enabled = !busy)
+                else -> Action(stringResource(R.string.apply), onApply)
             }
         }
     }

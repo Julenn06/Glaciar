@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,11 +32,13 @@ import com.julen.glaciar.domain.BatteryHealth
 import com.julen.glaciar.domain.BatteryUsage
 import com.julen.glaciar.ui.component.AppIcon
 import com.julen.glaciar.ui.component.Fact
+import com.julen.glaciar.ui.component.Failed
+import com.julen.glaciar.ui.component.GlassList
 import com.julen.glaciar.ui.component.Hint
 import com.julen.glaciar.ui.component.LevelTube
 import com.julen.glaciar.ui.component.ListRow
 import com.julen.glaciar.ui.component.LiveChart
-import com.julen.glaciar.ui.component.LocalScreenPadding
+import com.julen.glaciar.ui.component.Loading
 import com.julen.glaciar.ui.component.ResultLine
 import com.julen.glaciar.ui.component.SectionTitle
 import com.julen.glaciar.ui.component.duration
@@ -56,6 +57,8 @@ data class BatteryState(
     val live: BatteryLive? = null,
     val watts: List<Float> = emptyList(),
     val usage: BatteryUsage? = null,
+    /** Android no ha dado el consumo por app: no es lo mismo que «nadie ha gastado». */
+    val failed: Boolean = false,
     val rows: List<PowerRow>? = null,
     val last: AppOutcome? = null,
 )
@@ -71,14 +74,14 @@ class BatteryViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun refresh() = viewModelScope.launch(container.onError) {
+    fun refresh() { read({ state.update { it.copy(failed = true, rows = it.rows.orEmpty()) } }) {
         val usage = container.battery.usage()
         // Varias apps pueden compartir uid: se enseña la más grande, que es la que da nombre al consumo.
         val byUid = container.apps.load().groupBy { it.uid }.mapValues { (_, apps) -> apps.maxBy { it.totalBytes ?: 0 } }
-        state.update { it.copy(usage = usage, rows = usage?.let { u -> rows(u, byUid) }.orEmpty()) }
-    }
+        state.update { it.copy(usage = usage, failed = usage == null, rows = usage?.let { u -> rows(u, byUid) }.orEmpty()) }
+    } }
 
-    fun onDone(outcome: AppOutcome) { state.update { it.copy(last = outcome) } }
+    fun onDone(outcome: AppOutcome) { state.update { it.copy(last = outcome) }; refresh() }
 
     private fun rows(usage: BatteryUsage, byUid: Map<Int, AppInfo>): List<PowerRow> {
         val total = usage.totalMah.takeIf { it > 0 } ?: return emptyList()
@@ -102,13 +105,13 @@ fun BatteryScreen(container: AppContainer, onBack: () -> Unit) {
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.watch() } }
     WhenVisible(access) { vm.refresh() }
 
-    LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    GlassList(result = outcomeText(state.last)) {
         item("title") { BackTitle(stringResource(R.string.tool_battery), onBack) }
         state.live?.let { live ->
             item("live") { LivePanel(live, state.watts) }
             item("health") { HealthPanel(live, state.usage?.designMah) }
         }
-        if (access != Access.READY) { item("access") { AccessCard(container, access) }; return@LazyColumn }
+        if (access != Access.READY) { item("access") { AccessCard(container, access) }; return@GlassList }
         val usage = state.usage
         usage?.awakeShare?.let { share ->
             item("idle") {
@@ -121,12 +124,14 @@ fun BatteryScreen(container: AppContainer, onBack: () -> Unit) {
                 }
             }
         }
+        if (state.failed) { item("failed") { Failed(stringResource(R.string.battery_unreadable), vm::refresh) }; return@GlassList }
+        if (usage == null) { item("loading") { Loading(stringResource(R.string.battery_loading)) }; return@GlassList }
         item("who") {
             SectionTitle(stringResource(R.string.battery_who))
-            Hint(if (usage == null) stringResource(R.string.apps_loading) else stringResource(R.string.battery_since, duration(usage.elapsedMs), usage.totalMah.roundToInt()), Modifier.padding(horizontal = 4.dp))
+            Hint(stringResource(R.string.battery_since, duration(usage.elapsedMs), usage.totalMah.roundToInt()), Modifier.padding(horizontal = 4.dp))
             ResultLine(outcomeText(state.last), Modifier.padding(horizontal = 4.dp))
         }
-        val rows = state.rows ?: return@LazyColumn
+        val rows = state.rows.orEmpty()
         if (rows.isEmpty()) item("empty") { Hint(stringResource(R.string.battery_empty), Modifier.padding(horizontal = 4.dp)) }
         items(rows, key = { it.key }, contentType = { "power" }) { row ->
             val awake = if (row.awakeMs >= 60_000) " · " + stringResource(R.string.battery_awake, duration(row.awakeMs)) else ""

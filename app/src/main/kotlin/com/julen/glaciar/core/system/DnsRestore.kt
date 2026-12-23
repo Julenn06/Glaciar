@@ -77,6 +77,10 @@ class DnsRestoreWorker(context: Context, params: WorkerParameters) : CoroutineWo
             WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, request).await()
         }
 
-        fun cancel(context: Context) { WorkManager.getInstance(context).cancelUniqueWork(NAME) }
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(NAME)
+            // Resuelto desde la app: el aviso de «sin internet» ya no es verdad.
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION)
+        }
     }
 }

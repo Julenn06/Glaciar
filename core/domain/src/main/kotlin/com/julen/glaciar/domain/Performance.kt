@@ -17,10 +17,12 @@ object StressRules {
     private const val SLOW = 0.90
     private const val UNEVEN = 1.10
 
-    enum class Stop { BATTERY_HOT, THERMAL, BATTERY_LOW, NO_SENSOR }
+    enum class Stop { BATTERY_HOT, THERMAL, BATTERY_LOW, NO_SENSOR, SAVING }
 
     /** Motivo para parar ya, o para no empezar. Sin saber la temperatura de la batería no se calienta el móvil a propósito. */
-    fun mustStop(batteryC: Float?, thermalStatus: Int, level: Int?, charging: Boolean): Stop? = when {
+    fun mustStop(batteryC: Float?, thermalStatus: Int, level: Int?, charging: Boolean, saving: Boolean = false): Stop? = when {
+        // El modo frío y el ahorro de batería frenan el procesador a propósito: se mediría el freno, no el móvil.
+        saving -> Stop.SAVING
         batteryC == null -> Stop.NO_SENSOR
         batteryC >= MAX_BATTERY_C -> Stop.BATTERY_HOT
         thermalStatus >= MAX_STATUS -> Stop.THERMAL
@@ -28,7 +30,7 @@ object StressRules {
         else -> null
     }
 
-    private fun start(samples: List<StressSample>): Double? = DnsMessage.median(samples.take(EDGE).map { it.work })?.takeIf { it > 0 }
+    private fun start(samples: List<StressSample>): Double? = median(samples.take(EDGE).map { it.work })?.takeIf { it > 0 }
 
     /** Cada segundo en % del principio, para dibujarlo. */
     fun relative(samples: List<StressSample>): List<Float> {
@@ -39,7 +41,7 @@ object StressRules {
     /** Un cuarto de minuto claramente mejor que el principio: algo ocupaba el móvil al empezar y no hay con qué comparar. */
     fun isUneven(samples: List<StressSample>): Boolean {
         val start = start(samples) ?: return false
-        return samples.windowed(EDGE).any { w -> DnsMessage.median(w.map { it.work })!! > start * UNEVEN }
+        return samples.windowed(EDGE).any { w -> median(w.map { it.work })!! > start * UNEVEN }
     }
 
     /**
@@ -49,9 +51,9 @@ object StressRules {
     fun score(samples: List<StressSample>): StressScore? {
         if (samples.size < DURATION_S || isUneven(samples)) return null
         val start = start(samples) ?: return null
-        val end = DnsMessage.median(samples.takeLast(EDGE).map { it.work }) ?: return null
+        val end = median(samples.takeLast(EDGE).map { it.work }) ?: return null
         // Primer momento en que cinco segundos, en su mediana, bajan del 90 %: a partir de ahí se nota.
-        val slowed = samples.windowed(5).firstOrNull { w -> DnsMessage.median(w.map { it.work })!! < start * SLOW }?.first()?.second
+        val slowed = samples.windowed(5).firstOrNull { w -> median(w.map { it.work })!! < start * SLOW }?.first()?.second
         return StressScore((end * 100 / start).toInt().coerceIn(1, 100), slowed)
     }
 }

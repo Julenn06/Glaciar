@@ -116,7 +116,13 @@ object SettingsAllowList {
         refreshKeys.forEach { put(it, RATE) }
     }
 
-    fun canRead(key: SettingKey): Boolean = key in rules
+    /** Quién rellena contraseñas, paga o hace de asistente. Android no deja leer algunas a una app; escribirlas, nunca. */
+    val roleKeys = listOf(
+        "autofill_service", "credential_service", "credential_service_primary", "assistant", "voice_interaction_service",
+        "nfc_payment_default_component", "always_on_vpn_app",
+    ).map { SettingKey(SettingsTable.SECURE, it) }
+
+    fun canRead(key: SettingKey): Boolean = key in rules || key in roleKeys
     /** Un valor null significa borrar la clave (volver al valor de fábrica). */
     fun canWrite(key: SettingKey, value: String?): Boolean = rules[key]?.let { value == null || it.matches(value) } ?: false
 }

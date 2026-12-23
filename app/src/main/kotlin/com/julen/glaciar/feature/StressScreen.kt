@@ -116,11 +116,11 @@ fun StressScreen(container: AppContainer, onBack: () -> Unit) {
                     }
                     else -> Text(stringResource(R.string.stress_title), style = MaterialTheme.typography.titleLarge)
                 }
-                state.stop?.let { Spacer(Modifier.height(6.dp)); Text(stringResource(it.text), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodyMedium) }
+                state.stop?.let { Spacer(Modifier.height(6.dp)); Text(stringResource(if (it == StressRules.Stop.SAVING && state.samples.isEmpty()) R.string.stress_saver else it.text), color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodyMedium) }
                 state.problem?.let { Hint(stringResource(it)) }
                 if (chart.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
-                    LiveChart(chart, stringResource(R.string.stress_chart), target = 100f, floor = 50f)
+                    LiveChart(chart, stringResource(R.string.stress_chart), target = 100f, floor = 50f, live = false)
                     Spacer(Modifier.height(12.dp))
                     Temperatures(state.first, state.now)
                 } else if (!state.running) { Spacer(Modifier.height(6.dp)); Hint(stringResource(R.string.stress_text)) }
@@ -132,7 +132,7 @@ fun StressScreen(container: AppContainer, onBack: () -> Unit) {
                 } else GlassButton(stringResource(if (state.score == null) R.string.stress_start else R.string.stress_again), vm::start, Modifier.fillMaxWidth())
             }
         }
-        if (stats?.powerSave == true) item("saver") { Hint(stringResource(R.string.stress_saver)) }
+        if (stats?.powerSave == true && state.stop != StressRules.Stop.SAVING) item("saver") { Hint(stringResource(R.string.stress_saver)) }
         item("how") { Hint(stringResource(R.string.stress_how)) }
         if (previous.isNotEmpty()) {
             item("previous") { SectionTitle(stringResource(R.string.stress_previous)) }
@@ -163,4 +163,5 @@ private val StressRules.Stop.text get() = when (this) {
     StressRules.Stop.THERMAL -> R.string.stress_thermal
     StressRules.Stop.BATTERY_LOW -> R.string.stress_battery_low
     StressRules.Stop.NO_SENSOR -> R.string.stress_no_sensor
+    StressRules.Stop.SAVING -> R.string.stress_saving
 }

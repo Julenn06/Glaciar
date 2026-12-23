@@ -77,6 +77,8 @@ enum class HeatLevel { COLD, NORMAL, WARM, HOT;
 object CoolingPolicy {
     const val MAX_MINUTES = 30
     const val STABLE_SAMPLES = 6
+    /** Frecuencia de pantalla que pone el modo frío. */
+    const val SLOW_RATE = "60"
 
     /**
      * Objetivo realista: 4 °C menos, sin pedir por debajo de 32 °C (lo limita el ambiente). Null si ya está fresco: no

@@ -51,9 +51,9 @@ object ChatRules {
     )
 
     /** Copias de seguridad de los chats, en la carpeta actual o en la antigua `/WhatsApp`. Perderlas es perder las conversaciones. */
-    fun isBackup(path: String): Boolean = path.split('/').zipWithNext().any { (parent, child) ->
-        parent.startsWith("WhatsApp", ignoreCase = true) && (child.equals("Databases", ignoreCase = true) || child.equals("Backups", ignoreCase = true))
-    }
+    fun isBackup(path: String): Boolean = path.split('/').dropWhile { !it.startsWith("WhatsApp", ignoreCase = true) }
+        // A cualquier profundidad: con varias cuentas cada una tiene las suyas en `accounts/<número>/Databases`.
+        .drop(1).any { it.equals("Databases", ignoreCase = true) || it.equals("Backups", ignoreCase = true) }
 
     /** [root] es la raíz del almacenamiento. Null = no es un archivo multimedia de un chat y no se puede tocar. */
     fun classify(root: String, path: String): ChatMedia? {

@@ -4,9 +4,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.RemoteException
+import android.os.SystemClock
 import com.julen.glaciar.BuildConfig
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +34,7 @@ sealed interface ShizukuState {
     data object Unsupported : ShizukuState
     /** @param permanentlyDenied the user chose "deny" permanently; it can only be granted in Shizuku. */
     data class PermissionRequired(val permanentlyDenied: Boolean) : ShizukuState
-    data class Ready(val uid: Int, val apiVersion: Int, val seLinuxContext: String?) : ShizukuState {
+    data class Ready(val uid: Int, val apiVersion: Int) : ShizukuState {
         val isRoot: Boolean get() = uid == 0
     }
 }
@@ -55,6 +59,8 @@ class ShizukuManager(
 
     private val serviceMutex = Mutex()
     @Volatile private var service: IPrivilegedService? = null
+    /** El último que se conectó, aunque [service] ya se haya soltado: si Shizuku muere, es quien tiene que recoger. */
+    @Volatile private var latest: IPrivilegedService? = null
     @Volatile private var pending: CompletableDeferred<IPrivilegedService>? = null
 
     private val userServiceArgs = Shizuku.UserServiceArgs(
@@ -70,6 +76,7 @@ class ShizukuManager(
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val bound = binder?.takeIf { it.pingBinder() }?.let(IPrivilegedService.Stub::asInterface)
             service = bound
+            if (bound != null) latest = bound
             val waiter = pending ?: return
             if (bound != null) waiter.complete(bound)
             else waiter.completeExceptionally(RemoteException("user service returned no binder"))
@@ -81,9 +88,19 @@ class ShizukuManager(
     }
 
     private val binderReceived = Shizuku.OnBinderReceivedListener { refresh() }
+    /** Se llama si Shizuku ha muerto pero el proceso privilegiado ha podido devolver lo que vigilaba. */
+    var onGivenBack: () -> Unit = {}
+
     private val binderDead = Shizuku.OnBinderDeadListener {
+        val orphan = latest
+        latest = null
         service = null
         refresh()
+        // Sin Shizuku nadie cerraría ya el proceso privilegiado: aún responde, así que se le pide que recoja y termine.
+        if (orphan != null) thread(name = "orphan") {
+            if (runCatching { orphan.giveBack() }.getOrDefault(false)) onGivenBack()
+            runCatching { orphan.destroy() }
+        }
     }
     private val permissionResult = Shizuku.OnRequestPermissionResultListener { requestCode, _ ->
         if (requestCode == PERMISSION_REQUEST_CODE) refresh()
@@ -94,13 +111,20 @@ class ShizukuManager(
         Shizuku.addBinderReceivedListenerSticky(binderReceived)
         Shizuku.addBinderDeadListener(binderDead)
         Shizuku.addRequestPermissionResultListener(permissionResult)
+        startedAt = SystemClock.elapsedRealtime()
         refresh()
+        Handler(Looper.getMainLooper()).postDelayed(::refresh, GRACE_MS)
     }
+
+    @Volatile private var startedAt = 0L
 
     /** Re-evaluates the state. Called on binder events and whenever the app returns to the foreground,
      *  because revoking the permission inside Shizuku produces no callback. */
     fun refresh() {
-        val next = computeState()
+        val next = computeState().let { state ->
+            // En un proceso recién creado el binder llega un instante después: hasta entonces no se sabe, no es que esté parado.
+            if (state is ShizukuState.NotRunning && _state.value is ShizukuState.Checking && SystemClock.elapsedRealtime() - startedAt < GRACE_MS) ShizukuState.Checking else state
+        }
         if (next !is ShizukuState.Ready) service = null
         _state.value = next
     }
@@ -129,7 +153,6 @@ class ShizukuManager(
                 Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> ShizukuState.Ready(
                     uid = Shizuku.getUid(),
                     apiVersion = Shizuku.getVersion(),
-                    seLinuxContext = runCatching { Shizuku.getSELinuxContext() }.getOrNull(),
                 )
                 else -> ShizukuState.PermissionRequired(permanentlyDenied = Shizuku.shouldShowRequestPermissionRationale())
             }
@@ -188,5 +211,6 @@ class ShizukuManager(
         private const val SERVICE_TAG = "glaciar-privileged"
         private const val PERMISSION_REQUEST_CODE = 0x474C
         private const val BIND_TIMEOUT_MS = 15_000L
+        private const val GRACE_MS = 1_500L
     }
 }

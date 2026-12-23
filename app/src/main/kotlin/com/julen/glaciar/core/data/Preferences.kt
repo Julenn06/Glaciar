@@ -37,6 +37,7 @@ class Preferences(private val context: Context) {
         val available = stringPreferencesKey("available_version")
         val dnsHost = stringPreferencesKey("dns_host")
         val dnsUnchecked = booleanPreferencesKey("dns_unchecked")
+        val microamps = booleanPreferencesKey("current_in_microamps")
     }
 
     val flow: Flow<Prefs> = context.store.data.map { p ->
@@ -55,6 +56,9 @@ class Preferences(private val context: Context) {
         if (mark.host == null) it.remove(K.dnsHost) else it[K.dnsHost] = mark.host!!
         it[K.dnsUnchecked] = mark.unchecked
     }.let { }
+
+    suspend fun currentInMicroamps(): Boolean = context.store.data.first()[K.microamps] ?: false
+    suspend fun setCurrentInMicroamps() = context.store.edit { it[K.microamps] = true }.let { }
 
     suspend fun setTheme(value: ThemeMode) = context.store.edit { it[K.theme] = value.name }.let { }
     suspend fun setLivingBackground(value: Boolean) = context.store.edit { it[K.living] = value }.let { }

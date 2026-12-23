@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -26,9 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -37,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -59,13 +59,15 @@ import com.julen.glaciar.domain.SimilarPhotos
 import com.julen.glaciar.domain.UnusedApps
 import com.julen.glaciar.ui.component.CheckDrop
 import com.julen.glaciar.ui.component.Confirm
-import com.julen.glaciar.ui.component.GlassButton
+import com.julen.glaciar.ui.component.Failed
+import com.julen.glaciar.ui.component.GlassList
 import com.julen.glaciar.ui.component.Hint
-import com.julen.glaciar.ui.component.LocalScreenPadding
 import com.julen.glaciar.ui.component.ResultLine
 import com.julen.glaciar.ui.component.Segments
+import com.julen.glaciar.ui.component.Selection
 import com.julen.glaciar.ui.component.SoftButton
 import com.julen.glaciar.ui.component.bytes
+import com.julen.glaciar.ui.component.flip
 import com.julen.glaciar.ui.glass.Panel
 import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.CancellationException
@@ -124,23 +126,25 @@ class PhotosViewModel(private val container: AppContainer) : ViewModel() {
     private fun prune(now: List<Photo>) {
         val alive = now.mapTo(HashSet()) { it.id }
         state.update { s ->
+            // Antes de rehacer los grupos: después ya no se sabría qué foto se iba a conservar en cada uno.
+            val allowed = SimilarPhotos.sendable(s.groups.orEmpty().map { g -> g.map { it.id } }, s.selected, alive)
             s.copy(
-                screenshots = now.filter(Photo::isScreenshot).sortedBy { it.takenAt }, selected = s.selected intersect alive,
+                screenshots = now.filter(Photo::isScreenshot).sortedBy { it.takenAt }, selected = allowed, changed = s.changed || allowed.size < (s.selected intersect alive).size,
                 groups = s.groups?.map { g -> g.filter { it.id in alive } }?.filter { it.size > 1 },
             )
         }
     }
 
-    fun toggle(photo: Photo) = state.update { it.copy(selected = if (photo.id in it.selected) it.selected - photo.id else it.selected + photo.id, changed = false) }
+    fun toggle(photo: Photo) = state.update { it.copy(selected = it.selected.flip(photo.id), changed = false) }
     fun select(photos: List<Photo>) = state.update { it.copy(selected = photos.mapTo(HashSet()) { p -> p.id }, changed = false) }
 
-    /** Se relee la galería justo antes: entre marcar y enviar puede haberse borrado la que se iba a conservar. */
-    fun trash() = viewModelScope.launch(container.onError) {
-        val s = state.value
+    /** Solo lo confirmado, y releyendo la galería: entre marcar y enviar puede haberse borrado la que se iba a conservar. */
+    fun trash(confirmed: List<Photo>) = viewModelScope.launch(container.onError) {
+        val ids = confirmed.mapTo(HashSet()) { it.id }
         val now = container.photos.load()
-        val allowed = SimilarPhotos.sendable(s.groups.orEmpty().map { g -> g.map { it.id } }, s.selected, now.mapTo(HashSet()) { it.id })
+        state.update { it.copy(selected = it.selected intersect ids) }
         prune(now)
-        state.update { it.copy(selected = it.selected intersect allowed, changed = allowed.size < s.selected.size) }
+        val allowed = state.value.selected
         request(now.filter { it.id in allowed }, trash = true)
     }
 
@@ -177,7 +181,7 @@ fun PhotosScreen(container: AppContainer, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val access = rememberFilesAccess(container)
     var section by rememberSaveable { mutableIntStateOf(0) }
-    var confirm by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<List<Photo>?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { vm.onAnswered() }
     LaunchedEffect(Unit) { for (sender in vm.requests) launcher.launch(IntentSenderRequest.Builder(sender).build()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -185,67 +189,68 @@ fun PhotosScreen(container: AppContainer, onBack: () -> Unit) {
 
     val shown = remember(section, state.groups, state.screenshots) { if (section == 0) state.groups.orEmpty().flatten() else state.screenshots.orEmpty() }
     val chosen = remember(shown, state.selected) { shown.filter { it.id in state.selected } }
-    LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val trashed = state.trashed
+    val result = if (state.changed) stringResource(R.string.photos_changed) else if (trashed.isEmpty()) null else pluralStringResource(R.plurals.photos_trashed, trashed.size, trashed.size, bytes(trashed.sumOf { it.bytes }))
+    val selection = if (!access.value || chosen.isEmpty()) null else Selection(
+        summary = pluralStringResource(R.plurals.photos_selected, chosen.size, chosen.size, bytes(chosen.sumOf { it.bytes })), action = stringResource(R.string.photos_trash_action),
+        onAction = { confirm = chosen }, onClear = { vm.select(emptyList()) },
+    )
+    // En una pantalla ancha caben más fotos por fila sin que se hagan pequeñas.
+    val columns = if (with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 600.dp) 5 else 3
+    GlassList(selection = selection, result = result) {
         item("title") { BackTitle(stringResource(R.string.tool_photos), onBack) }
-        if (!access.value) { item("access") { FilesAccessCard(container, access) }; return@LazyColumn }
+        if (!access.value) { item("access") { FilesAccessCard(container, access) }; return@GlassList }
+        if (state.failed) { item("failed") { Failed(stringResource(R.string.photos_failed), vm::refresh) }; return@GlassList }
         item("segments") { Segments(listOf(stringResource(R.string.photos_similar), stringResource(R.string.photos_screenshots)), section, { section = it; vm.select(emptyList()) }) }
         item("hero") {
             Panel {
                 val groups = state.groups
                 val screenshots = state.screenshots
                 val title = MaterialTheme.typography.titleLarge
-                if (state.failed) Text(stringResource(R.string.photos_failed), style = title)
-                else if (section == 0) {
+                if (section == 0) {
                     if (groups != null) Text(pluralStringResource(R.plurals.photos_groups, groups.size, groups.size), style = title)
                     else Text(state.progress?.takeIf { it.second > 0 }?.let { (done, all) -> stringResource(R.string.photos_comparing, done, all) } ?: stringResource(R.string.measuring), style = title)
                 } else if (screenshots == null) Text(stringResource(R.string.measuring), style = title)
                 else Text(pluralStringResource(R.plurals.photos_captures, screenshots.size, screenshots.size, bytes(screenshots.sumOf { it.bytes })), style = title)
-                if (state.failed) { Spacer(Modifier.height(14.dp)); SoftButton(stringResource(R.string.files_rescan), vm::refresh); return@Panel }
                 Hint(stringResource(if (section == 0) R.string.photos_similar_text else R.string.photos_screenshots_text))
-                if (state.changed) ResultLine(stringResource(R.string.photos_changed))
                 if (shown.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
-                    if (chosen.isEmpty()) {
-                        if (section == 0) SoftButton(stringResource(R.string.photos_select_rest), { vm.select(state.groups.orEmpty().flatMap { it.drop(1) }) })
-                        else SoftButton(stringResource(R.string.photos_select_old), { val limit = System.currentTimeMillis() - 30 * UnusedApps.DAY; vm.select(shown.filter { it.takenAt < limit }) })
-                    } else {
-                        GlassButton(pluralStringResource(R.plurals.photos_trash, chosen.size, chosen.size, bytes(chosen.sumOf { it.bytes })), { confirm = true }, Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(10.dp))
-                        SoftButton(stringResource(R.string.photos_select_none), { vm.select(emptyList()) })
-                    }
+                    if (section == 0) SoftButton(stringResource(R.string.photos_select_rest), { vm.select(state.groups.orEmpty().flatMap { it.drop(1) }) })
+                    else SoftButton(stringResource(R.string.photos_select_old), { val limit = System.currentTimeMillis() - 30 * UnusedApps.DAY; vm.select(shown.filter { it.takenAt < limit }) })
                 }
-                val trashed = state.trashed
+                ResultLine(result)
                 if (trashed.isNotEmpty()) {
-                    ResultLine(pluralStringResource(R.plurals.photos_trashed, trashed.size, trashed.size, bytes(trashed.sumOf { it.bytes })))
                     Spacer(Modifier.height(10.dp))
                     SoftButton(stringResource(R.string.photos_restore), vm::restore)
                 }
             }
         }
         if (section == 0) items(state.groups.orEmpty(), key = { it.first().id }, contentType = { "group" }) { group ->
-            Panel(padding = 12.dp) { group.chunked(COLUMNS).forEachIndexed { row, photos -> PhotoRow(photos, state.selected, container, vm::toggle, best = row == 0) } }
-        } else items(state.screenshots.orEmpty().chunked(COLUMNS), key = { it.first().id }, contentType = { "row" }) { photos -> PhotoRow(photos, state.selected, container, vm::toggle, best = false) }
+            Panel(padding = 12.dp) { group.chunked(columns).forEachIndexed { row, photos -> PhotoRow(photos, columns, state.selected, container, vm::toggle, best = row == 0) } }
+        } else items(state.screenshots.orEmpty().chunked(columns), key = { it.first().id }, contentType = { "row" }) { photos -> PhotoRow(photos, columns, state.selected, container, vm::toggle, best = false) }
     }
-    if (confirm) Confirm(
-        pluralStringResource(R.plurals.photos_confirm_title, chosen.size, chosen.size), stringResource(R.string.photos_confirm), stringResource(R.string.photos_confirm_action),
-        onConfirm = vm::trash, onDismiss = { confirm = false },
-    )
+    confirm?.let { photos ->
+        Confirm(
+            pluralStringResource(R.plurals.photos_confirm_title, photos.size, photos.size), stringResource(R.string.photos_confirm), stringResource(R.string.photos_confirm_action),
+            onConfirm = { vm.trash(photos) }, onDismiss = { confirm = null },
+        )
+    }
 }
 
-private const val COLUMNS = 3
-
 @Composable
-private fun PhotoRow(photos: List<Photo>, selected: Set<Long>, container: AppContainer, onToggle: (Photo) -> Unit, best: Boolean) =
+private fun PhotoRow(photos: List<Photo>, columns: Int, selected: Set<Long>, container: AppContainer, onToggle: (Photo) -> Unit, best: Boolean) =
     Row(Modifier.padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        photos.forEachIndexed { i, photo -> PhotoTile(photo, photo.id in selected, container, { onToggle(photo) }, best && i == 0, Modifier.weight(1f)) }
-        repeat(COLUMNS - photos.size) { Spacer(Modifier.weight(1f)) }
+        // Con la foto como clave: al borrar una, las demás no heredan su miniatura.
+        photos.forEachIndexed { i, photo -> key(photo.id) { PhotoTile(photo, photo.id in selected, container, { onToggle(photo) }, best && i == 0, Modifier.weight(1f)) } }
+        repeat(columns - photos.size) { Spacer(Modifier.weight(1f)) }
     }
 
 /** Tocar marca; mantener pulsado abre la foto para verla bien antes de decidir. */
 @Composable
 private fun PhotoTile(photo: Photo, checked: Boolean, container: AppContainer, onToggle: () -> Unit, best: Boolean, modifier: Modifier) {
     val context = LocalContext.current
-    val image by produceState(container.photos.cachedThumbnail(photo), photo.id) { if (value == null) value = container.photos.thumbnail(photo) }
+    var image by remember(photo.id) { mutableStateOf(container.photos.cachedThumbnail(photo)) }
+    LaunchedEffect(photo.id) { if (image == null) image = container.photos.thumbnail(photo) }
     Box(
         modifier.aspectRatio(1f).clip(RoundedRectangle(16.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             .combinedClickable(

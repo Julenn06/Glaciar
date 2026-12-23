@@ -32,7 +32,7 @@ class DotProbe(private val factory: SSLSocketFactory, private val port: Int = 85
                 check(DnsMessage.answers(i + 1, reply)) { "respuesta no válida para $name" }
                 (System.nanoTime() - start) / 1e6
             }
-            return checkNotNull(DnsMessage.median(times.drop(1)))
+            return checkNotNull(median(times.drop(1)))
         }
     }
 }

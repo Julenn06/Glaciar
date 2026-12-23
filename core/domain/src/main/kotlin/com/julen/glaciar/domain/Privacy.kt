@@ -56,6 +56,12 @@ object AccessTimes {
         return last
     }
 
+    /** `paquete milisegundos` por línea, para cruzar entre procesos. */
+    fun format(ages: Map<String, Long>): String = ages.entries.joinToString("\n") { "${it.key} ${it.value}" }
+    fun unformat(text: String): Map<String, Long> = text.lineSequence().mapNotNull { line ->
+        line.substringAfter(' ', "").toLongOrNull()?.let { line.substringBefore(' ') to it }
+    }.toMap()
+
     private fun millis(text: String): Long = PART.findAll(text).sumOf { m ->
         m.groupValues[1].toLong() * when (m.groupValues[2]) { "d" -> 86_400_000L; "h" -> 3_600_000L; "m" -> 60_000L; "s" -> 1_000L; else -> 1L }
     }
@@ -98,6 +104,4 @@ object DnsMessage {
         (response[0].toInt() and 255 shl 8 or (response[1].toInt() and 255)) == id &&
         response[2].toInt() and 0x80 != 0 && response[3].toInt() and 0x0F == 0 &&
         (response[6].toInt() and 255 shl 8 or (response[7].toInt() and 255)) > 0
-
-    fun median(values: List<Double>): Double? = values.sorted().let { s -> if (s.isEmpty()) null else if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2 }
 }

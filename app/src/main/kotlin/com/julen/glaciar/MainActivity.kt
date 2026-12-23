@@ -9,10 +9,11 @@ import com.julen.glaciar.feature.Root
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splash = installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val container = (application as GlaciarApp).container
+        splash.setKeepOnScreenCondition { container.prefs.value == null }
         setContent { Root(container) }
     }
 }

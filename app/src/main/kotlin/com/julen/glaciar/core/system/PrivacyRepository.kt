@@ -50,10 +50,10 @@ class PrivacyRepository(
     /** Apps con cada permiso concedido. Las del sistema solo cuentan si se pueden abrir: el resto es el propio Android. */
     suspend fun audit(): Map<Sensitive, PermissionAudit> = withContext(io) {
         val infos = pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong())).associateBy { it.packageName }
-        val known = apps.load().filter { it.isEnabled && (!it.isSystem || pm.getLaunchIntentForPackage(it.packageName) != null) }
+        val known = apps.load().filter { it.isEnabled && (!it.isSystem || it.launchable) }
         Sensitive.entries.associateWith { kind ->
             val holders = known.filter { app -> infos[app.packageName]?.let { kind.isHeld(it.granted(), it.targetSdk()) } == true }
-            val ages = if (holders.isEmpty()) emptyMap() else privileged.read(Op.READ_ACCESS + kind.ordinal)?.let { AccessTimes.parse(it, Process.myUid() / 100_000) }
+            val ages = if (holders.isEmpty()) emptyMap() else privileged.takeIf { Process.myUid() / 100_000 == 0 }?.read(Op.READ_ACCESS + kind.ordinal)?.let(AccessTimes::unformat)
             PermissionAudit(
                 holders.map { PermissionHolder(it, ages?.get(it.packageName), apps.sharing(it)) }
                     .sortedWith(compareByDescending<PermissionHolder> { it.lastUsedMs ?: Long.MAX_VALUE }.thenBy { it.app.label.lowercase() }),
@@ -71,6 +71,10 @@ class PrivacyRepository(
 
     /** Se da por quitado cuando PackageManager, que es otra fuente, dice que la app ya no lo tiene. */
     suspend fun revoke(app: AppInfo, kind: Sensitive): OpResult = withContext(io + NonCancellable) {
+        // Aquí solo cuentan los papeles imprescindibles: quitarle la ubicación a un lector de notificaciones es justo para lo que sirve esto.
+        val roles = apps.activeRoles()
+        if (!roles.complete) return@withContext OpResult(false, "roles")
+        if ((apps.sharing(app).keys + app.packageName).any { it in roles.essential }) return@withContext OpResult(false, "role")
         val result = privileged.onPackage(Op.REVOKE + kind.ordinal, app.packageName)
         val info = runCatching { pm.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong())) }.getOrNull()
         val ok = info != null && kind.isGone(info.granted(), info.targetSdk())

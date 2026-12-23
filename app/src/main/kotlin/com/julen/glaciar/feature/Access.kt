@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,8 +28,10 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewModelScope
 import com.julen.glaciar.AppContainer
 import com.julen.glaciar.R
 import com.julen.glaciar.core.shizuku.Op
@@ -37,6 +40,8 @@ import com.julen.glaciar.core.shizuku.ShizukuState
 import com.julen.glaciar.ui.component.GlassButton
 import com.julen.glaciar.ui.component.Hint
 import com.julen.glaciar.ui.glass.Panel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Abre una pantalla del sistema; alguna ROM puede no tenerla y eso no debe cerrar la app. */
@@ -58,6 +63,18 @@ fun rememberAccess(container: AppContainer): Access {
         shizuku !is ShizukuState.Ready && shizuku !is ShizukuState.Checking -> Access.SHIZUKU
         !usage -> Access.USAGE
         else -> Access.READY
+    }
+}
+
+/** Una lectura para la pantalla. Si falla se avisa, para que nunca se quede «cargando» ni parezca que no hay nada. */
+internal fun ViewModel.read(onFail: () -> Unit, block: suspend () -> Unit): Job = viewModelScope.launch {
+    try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("Glaciar", "No se pudo leer", e)
+        onFail()
     }
 }
 

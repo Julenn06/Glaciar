@@ -36,3 +36,11 @@
 - **La prueba para sola** a 45 °C de batería, con calor grave según Android, al salir de la pantalla o al pasar a segundo plano. No empieza sin poder leer la temperatura. Primero se paran los hilos y después se hace lo demás.
 - **Resultado:** solo con los 3 minutos completos. Si el móvil rinde más a mitad que al empezar, se dice que no vale en vez de dar una cifra.
 - **Juegos:** al proceso privilegiado viaja la posición en `GameProfile`, nunca números sueltos. Se da por puesto cuando Android dice que ese modo es el activo.
+
+## Modo frío y apps de fábrica (0.6.0)
+- **Vuelta atrás garantizada** (`IPrivilegedService.guard` / `giveBack`): el proceso privilegiado guarda los valores originales y los devuelve él si muere la app; vigila directamente su binder, así que se entera aunque Shizuku muera a la vez. Si solo muere Shizuku, la app se lo pide por el binder que sigue vivo y después lo cierra, para que no quede un proceso con permisos de ADB suelto. No da nada por devuelto si no ha podido leerlo.
+- **Nota de sesión:** al devolverlo escribe un número en `/data/local/tmp/glaciar-cooling`. Sin ella, la app desharía al abrirse lo que el usuario hubiera elegido después.
+- **Se ejecuta lo que se confirma:** los diálogos guardan la lista exacta que enseñan. Si entre medias desaparece la foto que se iba a conservar, las demás de su grupo dejan de estar marcadas y se avisa.
+- **Apps de fábrica:** Android 17 solo deja quitarlas a root (`only root can delete system app for a particular user`). Glaciar no busca atajos: ofrece desactivarlas. Solo ofrece quitarlas en Android 16 o anterior, o con Shizuku en modo root.
+- **Acciones en grupo:** se comprueba cada app por separado justo antes de actuar; una que falla o está protegida no detiene a las demás y se cuenta como no hecha.
+- **Guardar APK:** copia solo los archivos de instalación que Android deja leer a cualquier app, en Descargas/Glaciar. No incluye datos.

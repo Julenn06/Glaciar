@@ -3,12 +3,10 @@ package com.julen.glaciar.feature
 import android.app.usage.NetworkStats
 import android.os.Process
 import android.util.Log
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -42,10 +40,12 @@ import com.julen.glaciar.domain.TweakId
 import com.julen.glaciar.domain.UnusedApps
 import com.julen.glaciar.ui.component.AppIcon
 import com.julen.glaciar.ui.component.Confirm
+import com.julen.glaciar.ui.component.Failed
 import com.julen.glaciar.ui.component.GlassButton
+import com.julen.glaciar.ui.component.GlassList
 import com.julen.glaciar.ui.component.Hint
 import com.julen.glaciar.ui.component.ListRow
-import com.julen.glaciar.ui.component.LocalScreenPadding
+import com.julen.glaciar.ui.component.Loading
 import com.julen.glaciar.ui.component.ResultLine
 import com.julen.glaciar.ui.component.RollingBytes
 import com.julen.glaciar.ui.component.Segments
@@ -84,9 +84,10 @@ class NetworkViewModel(private val container: AppContainer) : ViewModel() {
     val state = MutableStateFlow(NetworkState())
     val canUndo = container.tweaks.changedByUs.map { TweakId.AD_BLOCK_DNS in it }
 
+    fun retry() { state.update { it.copy(unreadable = false) }; refresh() }
     fun setPeriod(period: Int) { state.update { it.copy(period = period, rows = null, unreadable = false) }; refresh() }
 
-    fun refresh() = viewModelScope.launch(container.onError) {
+    fun refresh() = read({ state.update { it.copy(unreadable = it.rows == null) } }) {
         val period = state.value.period
         state.update { it.copy(dns = it.dns ?: container.network.dnsNow()) }
         val rows = try { load(period) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("Glaciar", "Sin recuento de datos", e); null }
@@ -187,9 +188,9 @@ fun NetworkScreen(container: AppContainer, onBack: () -> Unit) {
     var confirm by remember { mutableStateOf<DnsServer?>(null) }
     WhenVisible(access) { vm.refresh() }
 
-    LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    GlassList(result = if (section == 0) outcomeText(state.last) else null) {
         item("title") { BackTitle(stringResource(R.string.tool_network), onBack) }
-        if (access != Access.READY) { item("access") { AccessCard(container, access) }; return@LazyColumn }
+        if (access != Access.READY) { item("access") { AccessCard(container, access) }; return@GlassList }
         item("segments") { Segments(listOf(stringResource(R.string.data_title), stringResource(R.string.dns_title)), section, { section = it }) }
         if (section == 0) usage(state, vm, container) { open = it } else dns(state, vm, canUndo) { confirm = it }
     }
@@ -200,19 +201,19 @@ fun NetworkScreen(container: AppContainer, onBack: () -> Unit) {
 }
 
 private fun LazyListScope.usage(state: NetworkState, vm: NetworkViewModel, container: AppContainer, onOpen: (AppInfo) -> Unit) {
+    item("period") { Segments(listOf(stringResource(R.string.data_day), stringResource(R.string.data_week), stringResource(R.string.data_month)), state.period, vm::setPeriod) }
+    if (state.unreadable) { item("failed") { Failed(stringResource(R.string.data_unreadable), vm::retry) }; return }
+    val rows = state.rows ?: run { item("loading") { Loading(stringResource(R.string.data_loading)) }; return }
     item("hero") {
         Panel {
-            val rows = state.rows
             Hint(stringResource(R.string.data_used))
-            if (rows == null) Text(stringResource(if (state.unreadable) R.string.data_unreadable else R.string.measuring), style = MaterialTheme.typography.displaySmall) else RollingBytes(rows.sumOf { it.use.total }, MaterialTheme.typography.displaySmall)
-            if (rows != null) Hint(stringResource(R.string.data_split, bytes(rows.sumOf { it.use.mobile }), bytes(rows.sumOf { it.use.wifi })))
-            Spacer(Modifier.height(14.dp))
-            Segments(listOf(stringResource(R.string.data_day), stringResource(R.string.data_week), stringResource(R.string.data_month)), state.period, vm::setPeriod)
+            RollingBytes(rows.sumOf { it.use.total }, MaterialTheme.typography.displaySmall)
+            Hint(stringResource(R.string.data_split, bytes(rows.sumOf { it.use.mobile }), bytes(rows.sumOf { it.use.wifi })))
             ResultLine(outcomeText(state.last))
         }
     }
     item("hint") { Hint(stringResource(R.string.data_text), Modifier.padding(horizontal = 4.dp)) }
-    items(state.rows.orEmpty(), key = { it.key }, contentType = { "data" }) { row ->
+    items(rows, key = { it.key }, contentType = { "data" }) { row ->
         val split = stringResource(R.string.data_split, bytes(row.use.mobile), bytes(row.use.wifi))
         val limited = row.app != null && row.app.uid in state.restricted
         ListRow(

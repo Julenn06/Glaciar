@@ -1,13 +1,16 @@
 package com.julen.glaciar.feature
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
@@ -21,48 +24,61 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.julen.glaciar.AppContainer
 import com.julen.glaciar.R
-import com.julen.glaciar.ui.component.Hint
+import com.julen.glaciar.ui.component.FitText
 import com.julen.glaciar.ui.component.SectionTitle
 import com.julen.glaciar.ui.glass.Panel
+import com.kyant.shapes.RoundedRectangle
+
+enum class ToolGroup(@StringRes val title: Int) { SPACE(R.string.group_space), ENERGY(R.string.group_energy), CONTROL(R.string.group_control), POWER(R.string.group_power) }
 
 /** El nombre se guarda en la pila de navegación: no renombrar. */
-enum class Tool(val icon: ImageVector, @StringRes val title: Int, @StringRes val text: Int) {
-    BATTERY(Icons.Rounded.BatteryChargingFull, R.string.tool_battery, R.string.tool_battery_text),
-    STORAGE(Icons.Rounded.DonutLarge, R.string.tool_storage, R.string.tool_storage_text),
-    PHOTOS(Icons.Rounded.PhotoLibrary, R.string.tool_photos, R.string.tool_photos_text),
-    CHATS(Icons.Rounded.Forum, R.string.tool_chats, R.string.tool_chats_text),
-    LEFTOVERS(Icons.Rounded.FolderOff, R.string.tool_leftovers, R.string.tool_leftovers_text),
-    PRIVACY(Icons.Rounded.PrivacyTip, R.string.tool_privacy, R.string.tool_privacy_text),
-    NETWORK(Icons.Rounded.NetworkCheck, R.string.tool_network, R.string.tool_network_text),
-    STRESS(Icons.Rounded.Speed, R.string.tool_stress, R.string.tool_stress_text),
-    GAMES(Icons.Rounded.SportsEsports, R.string.tool_games, R.string.tool_games_text),
-    BACKGROUND(Icons.Rounded.Bedtime, R.string.tool_background, R.string.tool_background_text),
+enum class Tool(val group: ToolGroup, val icon: ImageVector, @StringRes val title: Int, @StringRes val text: Int) {
+    STORAGE(ToolGroup.SPACE, Icons.Rounded.DonutLarge, R.string.tool_storage, R.string.tool_storage_text),
+    PHOTOS(ToolGroup.SPACE, Icons.Rounded.PhotoLibrary, R.string.tool_photos, R.string.tool_photos_text),
+    CHATS(ToolGroup.SPACE, Icons.Rounded.Forum, R.string.tool_chats, R.string.tool_chats_text),
+    LEFTOVERS(ToolGroup.SPACE, Icons.Rounded.FolderOff, R.string.tool_leftovers, R.string.tool_leftovers_text),
+    BATTERY(ToolGroup.ENERGY, Icons.Rounded.BatteryChargingFull, R.string.tool_battery, R.string.tool_battery_text),
+    BACKGROUND(ToolGroup.ENERGY, Icons.Rounded.Bedtime, R.string.tool_background, R.string.tool_background_text),
+    PRIVACY(ToolGroup.CONTROL, Icons.Rounded.PrivacyTip, R.string.tool_privacy, R.string.tool_privacy_text),
+    NETWORK(ToolGroup.CONTROL, Icons.Rounded.NetworkCheck, R.string.tool_network, R.string.tool_network_text),
+    STRESS(ToolGroup.POWER, Icons.Rounded.Speed, R.string.tool_stress, R.string.tool_stress_text),
+    GAMES(ToolGroup.POWER, Icons.Rounded.SportsEsports, R.string.tool_games, R.string.tool_games_text),
 }
 
 @Composable
-fun ToolGrid(onOpen: (Tool) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionTitle(stringResource(R.string.tools))
-        Tool.entries.chunked(2).forEach { pair ->
-            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                pair.forEach { tool ->
-                    Panel(Modifier.weight(1f).fillMaxHeight(), padding = 18.dp, onClick = { onOpen(tool) }) {
-                        Icon(tool.icon, null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.height(12.dp))
-                        Text(stringResource(tool.title), style = MaterialTheme.typography.titleMedium)
-                        Hint(stringResource(tool.text))
-                    }
-                }
+fun ToolGrid(onOpen: (Tool) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ToolGroup.entries.forEach { group ->
+        SectionTitle(stringResource(group.title))
+        Tool.entries.filter { it.group == group }.chunked(2).forEach { pair ->
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { Tile(it, Modifier.weight(1f).fillMaxHeight()) { onOpen(it) } }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
+        }
+    }
+}
+
+/** Solo icono y nombre: qué hace cada una lo explica su pantalla, y TalkBack lo dice aquí. */
+@Composable
+private fun Tile(tool: Tool, modifier: Modifier, onClick: () -> Unit) {
+    val title = stringResource(tool.title)
+    val spoken = title + ". " + stringResource(tool.text)
+    Panel(modifier.semantics(mergeDescendants = true) { contentDescription = spoken }, padding = 14.dp, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), RoundedRectangle(13.dp)), Alignment.Center) {
+                Icon(tool.icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+            FitText(title, MaterialTheme.typography.titleSmall, Modifier.weight(1f))
         }
     }
 }

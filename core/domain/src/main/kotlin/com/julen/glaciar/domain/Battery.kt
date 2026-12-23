@@ -49,6 +49,8 @@ object BatteryStatsParser {
     }
 }
 
+enum class CurrentUnit { MICROAMPS, MILLIAMPS }
+
 object BatteryHealth {
     /** Por debajo de este nivel, el redondeo del porcentaje falsea demasiado el cálculo. */
     const val MIN_LEVEL = 25
@@ -61,13 +63,21 @@ object BatteryHealth {
     fun percent(capacityMah: Int, designMah: Int): Int? = (capacityMah * 100.0 / designMah).toInt().takeIf { it in 30..115 }?.coerceAtMost(100)
 
     /**
-     * Vatios que entran o salen. Android pide microamperios, pero algunos móviles dan miliamperios: con la pantalla
-     * encendida el consumo nunca baja de 20 mA, así que un valor menor de 20 000 solo puede venir en miliamperios.
+     * Unidad en la que este móvil da la corriente. Android pide microamperios, pero algunos dan miliamperios. Gastando
+     * batería con la pantalla encendida nunca se baja de 20 mA, así que menos de 20 000 solo puede ser miliamperios.
+     * Enchufado y lleno la corriente sí puede ser casi cero: ahí un valor pequeño no dice nada.
+     * @param known lo averiguado en lecturas anteriores. @return null si todavía no se puede saber.
      */
-    fun watts(current: Long, voltageMv: Int): Float {
-        val microamps = if (abs(current) < 20_000) abs(current) * 1000.0 else abs(current).toDouble()
-        return (microamps / 1e6 * voltageMv / 1000.0).toFloat()
+    fun unit(current: Long, plugged: Boolean, known: CurrentUnit?): CurrentUnit? = when {
+        abs(current) >= 20_000 -> CurrentUnit.MICROAMPS
+        known != null -> known
+        plugged -> null
+        else -> CurrentUnit.MILLIAMPS
     }
+
+    /** Vatios que entran o salen. */
+    fun watts(current: Long, unit: CurrentUnit, voltageMv: Int): Float =
+        (abs(current) * (if (unit == CurrentUnit.MILLIAMPS) 1000.0 else 1.0) / 1e6 * voltageMv / 1000.0).toFloat()
 }
 
 /** Apps que se saltan el ahorro de batería de Android porque alguien les dio permiso. Las del sistema no se listan. */

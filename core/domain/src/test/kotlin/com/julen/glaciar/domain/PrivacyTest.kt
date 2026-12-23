@@ -7,6 +7,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PrivacyTest {
+    @Test fun `los tiempos cruzan entre procesos sin perder nada`() {
+        val ages = mapOf("com.a.b" to 1_368_471L, "com.c.d" to 0L)
+        assertEquals(ages, AccessTimes.unformat(AccessTimes.format(ages)))
+        assertEquals(emptyMap(), AccessTimes.unformat(AccessTimes.format(emptyMap())))
+    }
+
+    @Test fun `una linea rota no inventa un uso`() {
+        assertEquals(mapOf("com.a.b" to 5L), AccessTimes.unformat("com.a.b 5\ncom.c.d\n\ncom.e.f nada"))
+    }
+
+    @Test fun `buscar no distingue tildes ni mayusculas`() {
+        assertEquals("musica", "Música".searchKey())
+        assertTrue("CAMARA".searchKey() in "Cámara Leica".searchKey())
+    }
+
     @Test fun `el ultimo acceso es el mas reciente de todas las partes de la app`() {
         val dump = """
             |  Uid u0a204:
@@ -40,7 +55,7 @@ class PrivacyTest {
         fun reply(id: Int, flags: Int, answers: Int) = byteArrayOf((id shr 8).toByte(), id.toByte(), 0x81.toByte(), flags.toByte(), 0, 1, 0, answers.toByte(), 0, 0, 0, 0)
         assertTrue(DnsMessage.answers(0x9234, reply(0x9234, 0x80, 1)))
         assertTrue(!DnsMessage.answers(0x9234, reply(0x9235, 0x80, 1)) && !DnsMessage.answers(1, reply(1, 0x83, 1)) && !DnsMessage.answers(1, reply(1, 0x80, 0)) && !DnsMessage.answers(1, ByteArray(3)))
-        assertEquals(2.5, DnsMessage.median(listOf(9.0, 1.0, 2.0, 3.0))); assertNull(DnsMessage.median(emptyList()))
+        assertEquals(2.5, median(listOf(9.0, 1.0, 2.0, 3.0))); assertNull(median(emptyList()))
     }
 
     @Test fun `una app duplicada no cuenta como uso de la principal`() {

@@ -62,7 +62,7 @@ class StorageTest {
     }
 
     @Test fun `las copias de seguridad de los chats no se tocan por ninguna via`() {
-        listOf("$root/WhatsApp/Databases/msgstore.db.crypt15", "$root/whatsapp business/backups/x.zip", "$root/Android/media/com.whatsapp/WhatsApp/Databases/a").forEach { assertTrue(ChatRules.isBackup(it), it) }
+        listOf("$root/WhatsApp/Databases/msgstore.db.crypt15", "$root/whatsapp business/backups/x.zip", "$root/Android/media/com.whatsapp/WhatsApp/Databases/a", "$root/Android/media/com.whatsapp/WhatsApp/accounts/1001/Databases/a").forEach { assertTrue(ChatRules.isBackup(it), it) }
         assertTrue(!ChatRules.isBackup("$root/WhatsApp/Media/WhatsApp Video/a.mp4") && !ChatRules.isBackup("$root/Databases/a.db"))
         val all = listOf(Residue("media", "com.whatsapp", 9), Residue("media", "com.WhatsApp.w4b", 9), Residue("data", "com.whatsapp", 1))
         assertEquals(listOf("data"), ResidueRules.orphans(all, emptySet()).map { it.area })

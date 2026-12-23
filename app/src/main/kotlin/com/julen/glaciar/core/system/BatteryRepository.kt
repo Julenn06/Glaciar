@@ -6,11 +6,13 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
+import com.julen.glaciar.core.data.Preferences
 import com.julen.glaciar.core.shizuku.Op
 import com.julen.glaciar.core.shizuku.Privileged
 import com.julen.glaciar.domain.BatteryHealth
 import com.julen.glaciar.domain.BatteryStatsParser
 import com.julen.glaciar.domain.BatteryUsage
+import com.julen.glaciar.domain.CurrentUnit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -27,7 +29,11 @@ data class BatteryLive(
     val remainingMs: Long?,
 )
 
-class BatteryRepository(private val context: Context, private val privileged: Privileged, private val io: CoroutineDispatcher) {
+class BatteryRepository(
+    private val context: Context, private val privileged: Privileged, private val preferences: Preferences, private val io: CoroutineDispatcher,
+) {
+    @Volatile private var unit: CurrentUnit? = null
+
     private val battery = context.getSystemService(BatteryManager::class.java)
     private val power = context.getSystemService(PowerManager::class.java)
     private val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
@@ -39,11 +45,17 @@ class BatteryRepository(private val context: Context, private val privileged: Pr
         val charging = extra(BatteryManager.EXTRA_STATUS) == BatteryManager.BATTERY_STATUS_CHARGING
         val millivolts = extra(BatteryManager.EXTRA_VOLTAGE)
         val current = battery.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).takeIf { it != Long.MIN_VALUE && it != 0L }
+        // La unidad es del móvil, no del momento: en cuanto una lectura la deja clara, se guarda para siempre.
+        if (unit == null && preferences.currentInMicroamps()) unit = CurrentUnit.MICROAMPS
+        if (current != null && unit != CurrentUnit.MICROAMPS) {
+            unit = BatteryHealth.unit(current, plugged = extra(BatteryManager.EXTRA_PLUGGED) != null, known = unit)
+            if (unit == CurrentUnit.MICROAMPS) preferences.setCurrentInMicroamps()
+        }
         val counter = battery.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER).takeIf { it > 0 }
         BatteryLive(
             level = level,
             charging = charging,
-            watts = if (current != null && millivolts != null) BatteryHealth.watts(current, millivolts) else null,
+            watts = unit?.let { if (current != null && millivolts != null) BatteryHealth.watts(current, it, millivolts) else null },
             voltage = millivolts?.let { it / 1000f },
             temperature = extra(BatteryManager.EXTRA_TEMPERATURE)?.let { it / 10f },
             capacityMah = counter?.let { BatteryHealth.capacityMah(it, level) },

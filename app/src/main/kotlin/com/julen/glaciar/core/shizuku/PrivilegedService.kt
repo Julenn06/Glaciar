@@ -1,19 +1,24 @@
 package com.julen.glaciar.core.shizuku
 
 import android.os.Bundle
+import android.os.IBinder
 import android.os.Process
+import android.os.RemoteException
 import com.julen.glaciar.domain.AccessTimes
 import com.julen.glaciar.domain.AutostartParser
 import com.julen.glaciar.domain.BatteryStatsParser
+import com.julen.glaciar.domain.CoolingPolicy
 import com.julen.glaciar.domain.DexoptParser
 import com.julen.glaciar.domain.GameProfile
 import com.julen.glaciar.domain.PackageNames
 import com.julen.glaciar.domain.ProtectedPackages
+import com.julen.glaciar.domain.RemovalPolicy
 import com.julen.glaciar.domain.ResidueRules
 import com.julen.glaciar.domain.Sensitive
 import com.julen.glaciar.domain.SettingKey
 import com.julen.glaciar.domain.SettingsAllowList
 import com.julen.glaciar.domain.SettingsTable
+import com.julen.glaciar.domain.Tweaks
 import com.julen.glaciar.domain.UidPolicyParser
 import java.io.File
 import java.io.IOException
@@ -58,6 +63,11 @@ object Op {
     const val GAME_RESET = 20
     const val READ_GAME = 21
 
+    /** Archivar borra el programa y conserva icono y datos. [INSTALL_EXISTING] recupera una app de fábrica quitada. */
+    const val ARCHIVE = 22
+    const val UNARCHIVE = 23
+    const val INSTALL_EXISTING = 24
+
     const val TRIM_CACHES = 100
     const val POWER_SAVE_ON = 101
     const val POWER_SAVE_OFF = 102
@@ -91,9 +101,61 @@ object Op {
  */
 class PrivilegedService : IPrivilegedService.Stub() {
 
-    override fun destroy() = exitProcess(0)
+    private class Guarded(val rates: Map<SettingKey, String?>, val saver: Boolean, val session: Long)
+    private var guarded: Guarded? = null
+    private var owner: IBinder? = null
+    private val ownerDied = IBinder.DeathRecipient { destroy() }
 
-    override fun getUid(): Int = Process.myUid()
+    /** Shizuku lo llama también, en el acto, cuando muere la app: es el momento de devolver lo que dejó cambiado. */
+    override fun destroy() {
+        var tries = 0
+        // Una lectura puede fallar justo ahora: nadie más va a volver a intentarlo.
+        while (isGuarding() && !runCatching { giveBack() }.getOrDefault(false) && ++tries < GIVE_BACK_TRIES) Thread.sleep(SETTLE_MS)
+        exitProcess(0)
+    }
+
+    @Synchronized private fun isGuarding() = guarded != null
+
+    @Synchronized
+    override fun guard(rates: Bundle?, saver: Boolean, session: Long, owner: IBinder?) {
+        guarded = rates?.let { bundle ->
+            val keys = bundle.keySet().mapNotNull(::parseKey).filter { it in SettingsAllowList.refreshKeys }
+            Guarded(keys.associateWith { bundle.getString("${it.table.id}/${it.name}") }.filter { (key, value) -> SettingsAllowList.canWrite(key, value) }, saver, session)
+        }
+        watch(owner.takeIf { guarded != null })
+    }
+
+    private fun watch(next: IBinder?) {
+        if (next == owner) return
+        owner?.let { runCatching { it.unlinkToDeath(ownerDied, 0) } }
+        owner = next
+        // Si ya ha muerto no habrá aviso: se recoge ahora, fuera de esta llamada.
+        try { next?.linkToDeath(ownerDied, 0) } catch (_: RemoteException) { thread(name = "recoger") { destroy() } }
+    }
+
+    /** Solo toca lo que siga como lo dejó el modo frío: otro valor lo ha puesto alguien después. */
+    @Synchronized
+    override fun giveBack(): Boolean {
+        val what = guarded ?: return false
+        // Null = no se ha podido leer, que no es lo mismo que «ya está en su sitio».
+        fun isSlow(key: SettingKey) = output(listOf(SETTINGS, "get", key.table.id, key.name))?.let { Tweaks.sameValue(it, CoolingPolicy.SLOW_RATE) }
+        fun putBack() = what.rates.forEach { (key, value) -> if (isSlow(key) == true) writeSetting(key.table.id, key.name, value) }
+        val saver = !what.saver || systemOperation(Op.POWER_SAVE_OFF).getInt(Op.KEY_EXIT) == 0
+        putBack()
+        // HyperOS puede reponer la frecuencia al quitar el ahorro: se espera y se vuelve a mirar antes de darlo por hecho.
+        if (what.saver) { Thread.sleep(SETTLE_MS); putBack() }
+        val awake = !what.saver || output(listOf(SETTINGS, "get", "global", "low_power")).let { it != null && it != "1" }
+        val done = saver && awake && what.rates.keys.all { isSlow(it) == false }
+        if (done) {
+            guarded = null
+            watch(null)
+            // La app muerta no se entera: sin esta nota, al volver desharía lo que el usuario haya elegido entretanto.
+            runCatching { File(GIVEN_BACK).writeText(what.session.toString()) }
+        }
+        return done
+    }
+
+    override fun givenBack(): Long = runCatching { File(GIVEN_BACK).readText().trim().toLong() }.getOrDefault(0)
 
     override fun packageOperation(operation: Int, packageName: String?, userId: Int): Bundle {
         if (!PackageNames.isValid(packageName) || userId !in 0..MAX_USER) return rejected("paquete o usuario no válido")
@@ -103,6 +165,10 @@ class PrivilegedService : IPrivilegedService.Stub() {
         val revoked = Sensitive.entries.getOrNull(operation - Op.REVOKE)
         val profile = GameProfile.entries.getOrNull(operation - Op.GAME_SET)
         if (revoked != null && ProtectedPackages.isProtected(pkg)) return rejected("paquete protegido")
+        if (operation == Op.DISABLE || operation == Op.UNINSTALL || operation == Op.ARCHIVE) {
+            val system = isSystem(pkg, userId) ?: return rejected("no se pudo leer la lista de apps")
+            if (!RemovalPolicy.canRemove(pkg, system)) return rejected("app del sistema sin revisar")
+        }
         when (operation) {
             Op.GRANT_USAGE_ACCESS, Op.GRANT_ALL_FILES -> if (!self) return rejected("solo para la propia app")
             Op.CLOSE_BACKGROUND, Op.FORCE_STOP, Op.DISABLE, Op.UNINSTALL, Op.RESTRICT_BACKGROUND, Op.DOZE_OPTIMIZE, Op.AUTOSTART_OFF, Op.DATA_RESTRICT,
@@ -116,6 +182,9 @@ class PrivilegedService : IPrivilegedService.Stub() {
             Op.DISABLE -> run(listOf(PM, "disable-user", "--user", user, pkg))
             Op.ENABLE -> run(listOf(PM, "enable", "--user", user, pkg))
             Op.UNINSTALL -> run(listOf(PM, "uninstall", "--user", user, pkg))
+            Op.ARCHIVE -> run(listOf(PM, "archive", "--user", user, pkg), COMPILE_TIMEOUT)
+            Op.UNARCHIVE -> run(listOf(PM, "request-unarchive", "--user", user, pkg))
+            Op.INSTALL_EXISTING -> run(listOf(PM, "install-existing", "--user", user, pkg))
             Op.RESTRICT_BACKGROUND -> appOp(user, pkg, "RUN_ANY_IN_BACKGROUND", "ignore")
             Op.ALLOW_BACKGROUND -> appOp(user, pkg, "RUN_ANY_IN_BACKGROUND", "allow")
             Op.DOZE_OPTIMIZE -> run(listOf(CMD, "deviceidle", "whitelist", "-$pkg"))
@@ -139,6 +208,10 @@ class PrivilegedService : IPrivilegedService.Stub() {
             else -> if (profile != null) run(listOf(CMD, "game", "set", "--downscale", profile.scale, "--fps", profile.fps.toString(), pkg)) else if (revoked != null) revoke(user, pkg, revoked) else rejected("operación desconocida")
         }
     }
+
+    private fun isSystem(pkg: String, userId: Int): Boolean? =
+        output(listOf(PM, "list", "packages", "-s", "--user", userId.toString()), MAX_DUMP)?.lineSequence()?.map { it.trim() }?.toSet()
+            ?.takeIf { "package:android" in it }?.let { "package:$pkg" in it }
 
     /** Quita todos los del grupo. Uno que la app no pide da error y no importa: quien lo pide comprueba lo que queda. */
     private fun revoke(user: String, pkg: String, kind: Sensitive): Bundle {
@@ -186,8 +259,12 @@ class PrivilegedService : IPrivilegedService.Stub() {
         Op.READ_LEFTOVERS -> leftovers()
         Op.READ_DATA_RESTRICTED -> output(listOf(CMD, "netpolicy", "list", "restrict-background-blacklist"))
         else -> Sensitive.entries.getOrNull(source - Op.READ_ACCESS)?.let { kind ->
-            // Si falla una, falla todo: con lo demás parecería que hace más tiempo que no se usa.
-            kind.ops.map { output(listOf(DUMPSYS, "appops", "--op", it), MAX_DUMP, AccessTimes::isUseful) ?: return null }.joinToString("\n")
+            // Si falla una, falla todo: con lo demás parecería que hace más tiempo que no se usa. Se resume aquí porque
+            // el volcado puede pasar del megabyte que admite una transacción.
+            val latest = HashMap<String, Long>()
+            for (op in kind.ops) AccessTimes.parse(output(listOf(DUMPSYS, "appops", "--op", op), MAX_DUMP, AccessTimes::isUseful) ?: return null, user = 0)
+                .forEach { (pkg, age) -> latest.merge(pkg, age, ::minOf) }
+            AccessTimes.format(latest)
         }
     }
 
@@ -348,6 +425,10 @@ class PrivilegedService : IPrivilegedService.Stub() {
         private const val TIMEOUT = 20L
         private const val TRIM_TIMEOUT = 90L
         private const val COMPILE_TIMEOUT = 120L
+        private const val GIVE_BACK_TRIES = 4
+        private const val SETTLE_MS = 700L
+        /** Solo un número de sesión: es el único sitio que sobrevive a este proceso y al que llega sin ser root. */
+        private const val GIVEN_BACK = "/data/local/tmp/glaciar-cooling"
         private const val MAX_USER = 10_000
         private const val MAX_KEYS = 64
         private const val MAX_OUTPUT = 64 * 1024

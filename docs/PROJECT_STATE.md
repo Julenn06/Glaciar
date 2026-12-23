@@ -1,14 +1,18 @@
 # Estado del proyecto
 
-**Fase:** versión pública 0.5.0. Funciona de principio a fin en emulador. En el Xiaomi 17 Ultra está comprobada la
+**Fase:** versión pública 0.6.0. Funciona de principio a fin en emulador. En el Xiaomi 17 Ultra está comprobada la
 lectura de datos de la 0.5.0, no los cambios que hace la app.
 
 ## Verificado (emulador Android 17, Shizuku 13.6.0, versión firmada con R8)
-- 64 pruebas de dominio sin fallos y lint sin avisos.
+- 77 pruebas de dominio sin fallos y lint sin avisos.
+- 0.6.0 revisada por un agente independiente: 15 hallazgos, todos corregidos.
 - Puesta a punto, cachés, memoria, archivos y duplicados: contrastados con `pm`, `appops`, `settings` y `ls`.
 - Actualizador: de la 0.1.0 publicada a la 0.1.1 desde la propia app, también tras descartar el aviso de Android.
 - Modo frío: 60 Hz y ahorro de batería, y restauración exacta (incluso `120.00001`) al apagarlo, al reabrir la app y con
-  el proceso muerto mediante la tarea de rescate. Baldosa rápida con y sin Shizuku.
+  el proceso muerto mediante la tarea de rescate. Baldosa rápida con y sin Shizuku. Desde la 0.6.0 también al matar la
+  app, al matar Shizuku y al matar los dos a la vez (menos de 5 s); y si después el usuario pone 60 Hz o el ahorro a
+  mano, Glaciar no se lo quita al abrirse.
+- Apps: desactivar y reactivar varias a la vez, archivar, guardar la APK (idéntica byte a byte) y compilar.
 - Mantenimiento automático ejecutado por el sistema, con notificación e historial.
 - Segundo plano, permisos, datos por app y perfiles de juego: el cambio coincide con `appops`, `dumpsys package`,
   `cmd netpolicy` y `cmd game`.
@@ -28,6 +32,7 @@ lectura de datos de la 0.5.0, no los cambios que hace la app.
 ## Sin verificar
 - En el Xiaomi: que el modo frío baje de verdad a 60 Hz y restaure 120, la fluidez a 120 Hz, que quitar el
   autoarranque surta efecto, que los juegos respeten su perfil y la prueba de esfuerzo con calor real.
+- Recuperar una app archivada: el emulador no tiene cuenta de tienda. Se comprueba que la petición sale.
 - DNS cifrado contra servidores públicos: la red de pruebas bloquea el puerto 853. El cliente sí está probado contra un
   servidor TLS local, también con un certificado ajeno.
 - VPN permanente, pago por contacto y gestor de contraseñas como papeles activos (autorrelleno sí está probado).

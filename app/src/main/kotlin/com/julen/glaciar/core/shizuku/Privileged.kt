@@ -1,5 +1,6 @@
 package com.julen.glaciar.core.shizuku
 
+import android.os.Binder
 import android.os.Bundle
 import android.os.Process
 import com.julen.glaciar.domain.SettingKey
@@ -18,6 +19,8 @@ class Privileged(private val shizuku: ShizukuManager) {
 
     private val user = Process.myUid() / 100_000
 
+    val isRoot: Boolean get() = (shizuku.state.value as? ShizukuState.Ready)?.isRoot == true
+
     suspend fun onPackage(op: Int, packageName: String): OpResult = shizuku.withService { it.packageOperation(op, packageName, user) }.toOp()
 
     suspend fun onSystem(op: Int): OpResult = shizuku.withService { it.systemOperation(op) }.toOp()
@@ -34,6 +37,21 @@ class Privileged(private val shizuku: ShizukuManager) {
 
     suspend fun writeSetting(key: SettingKey, value: String?): OpResult =
         shizuku.withService { it.writeSetting(key.table.id, key.name, value) }.toOp()
+
+    /** Muere con la app: es la señal que vigila el proceso privilegiado. */
+    private val alive = Binder()
+
+    /**
+     * Encarga al proceso privilegiado devolver el modo frío si esta app muere. [rates] null = ya se ha devuelto todo.
+     * @return false si no ha podido quedar avisado.
+     */
+    suspend fun guard(rates: Map<SettingKey, String?>?, saver: Boolean, session: Long = 0): Boolean {
+        val bundle = rates?.let { map -> Bundle().apply { map.forEach { (key, value) -> putString(key.id, value) } } }
+        return shizuku.withService { it.guard(bundle, saver, session, alive) } is PrivilegedResult.Success
+    }
+
+    /** Sesión del modo frío que el proceso privilegiado devolvió al morir la app. Null = no se ha podido preguntar. */
+    suspend fun givenBack(): Long? = (shizuku.withService { it.givenBack() } as? PrivilegedResult.Success)?.value
 
     private val SettingKey.id get() = "${table.id}/$name"
 

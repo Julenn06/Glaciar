@@ -12,9 +12,9 @@ import com.julen.glaciar.core.shizuku.Op
 import com.julen.glaciar.core.shizuku.OpResult
 import com.julen.glaciar.core.shizuku.Privileged
 import com.julen.glaciar.domain.AppInfo
-import com.julen.glaciar.domain.DnsMessage
 import com.julen.glaciar.domain.DotProbe
 import com.julen.glaciar.domain.UidPolicyParser
+import com.julen.glaciar.domain.median
 import java.io.IOException
 import java.util.concurrent.Executor
 import javax.net.ssl.SSLSocketFactory
@@ -40,7 +40,7 @@ enum class DnsServer(val host: String) {
     CLOUDFLARE("one.one.one.one"), GOOGLE("dns.google"), QUAD9("dns.quad9.net"), ADGUARD("dns.adguard-dns.com"),
 }
 
-class NetworkRepository(private val context: Context, private val privileged: Privileged, private val dao: GlaciarDao, private val io: CoroutineDispatcher) {
+class NetworkRepository(private val context: Context, private val privileged: Privileged, private val apps: AppsRepository, private val dao: GlaciarDao, private val io: CoroutineDispatcher) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
 
     /** Bytes por uid desde [since]. Android guarda este recuento por sí solo; solo hace falta el acceso a datos de uso. Null = no se ha podido leer. */
@@ -69,6 +69,7 @@ class NetworkRepository(private val context: Context, private val privileged: Pr
     suspend fun restricted(): Set<Int>? = privileged.read(Op.READ_DATA_RESTRICTED)?.let(UidPolicyParser::restricted)
 
     suspend fun setRestricted(app: AppInfo, on: Boolean): OpResult = withContext(NonCancellable) {
+        if (on) (apps.sharing(app).keys + app.packageName).firstNotNullOfOrNull { apps.blocker(it) }?.let { return@withContext OpResult(false, it) }
         val result = privileged.onPackage(if (on) Op.DATA_RESTRICT else Op.DATA_ALLOW, app.packageName)
         val ok = result.ok && restricted()?.contains(app.uid) == on
         if (ok && on) dao.addHistory(HistoryEntry(at = System.currentTimeMillis(), kind = HistoryKind.DATA.name, label = app.label, count = 1))
@@ -95,7 +96,7 @@ class NetworkRepository(private val context: Context, private val privileged: Pr
             if (!resolves(name)) return@withTimeoutOrNull null
             (System.nanoTime() - start) / 1e6
         }
-        DnsMessage.median(times.drop(1))
+        median(times.drop(1))
     }
 
     private suspend fun resolves(name: String): Boolean = suspendCancellableCoroutine { next ->

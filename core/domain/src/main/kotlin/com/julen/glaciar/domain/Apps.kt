@@ -15,6 +15,8 @@ data class AppInfo(
     val backgroundRestricted: Boolean,
     /** La desactivó el usuario (o Glaciar); el sistema trae otras desactivadas de serie y esas no se ofrecen. */
     val disabledByUser: Boolean = false,
+    /** Tiene icono: se puede abrir. Las del sistema sin icono son piezas de Android, no apps que alguien use. */
+    val launchable: Boolean = true,
 ) {
     val totalBytes: Long? get() = if (appBytes == null || dataBytes == null) null else appBytes + dataBytes
 }
@@ -25,12 +27,13 @@ object UnusedApps {
     /**
      * Apps de usuario sin abrir en [days] días. Una app recién instalada no cuenta como abandonada, y si no hay dato
      * de uso se usa la fecha de instalación solo cuando el historial de uso cubre ese plazo.
+     * @param historySince desde cuándo guarda Android el uso: en un móvil recién estrenado no llega al plazo pedido.
      */
-    fun find(apps: List<AppInfo>, now: Long, days: Int, roles: ActiveRoles): List<AppInfo> {
+    fun find(apps: List<AppInfo>, now: Long, days: Int, roles: ActiveRoles, historySince: Long): List<AppInfo> {
         val limit = now - days * DAY
         return apps.filter { app ->
             !app.isSystem && app.isEnabled && app.lastUsed != null &&
-                maxOf(app.lastUsed, app.installedAt) < limit &&
+                maxOf(app.lastUsed, app.installedAt) < limit && (app.lastUsed > 0 || historySince <= limit) &&
                 app.packageName !in roles.packages && !ProtectedPackages.isProtected(app.packageName)
         }.sortedByDescending { it.totalBytes ?: 0 }
     }
@@ -55,8 +58,8 @@ object BackgroundPolicy {
         }.sortedByDescending { it.second.privateBytes }
 }
 
-/** Extras de fábrica que se pueden desactivar sin romper el sistema, con lo que hacen. Desactivar es reversible. */
-enum class ExtraKind { ADS, TELEMETRY, STORE, CONTENT, PARTNER, TOOL }
+/** Extras de fábrica que se pueden desactivar o quitar sin romper el sistema, con lo que hacen. Las dos cosas son reversibles. */
+enum class ExtraKind { ADS, TELEMETRY, STORE, CONTENT, PARTNER, GOOGLE, TOOL }
 
 object FactoryExtras {
     val catalog: Map<String, ExtraKind> = mapOf(
@@ -83,5 +86,17 @@ object FactoryExtras {
         "com.facebook.system" to ExtraKind.PARTNER,
         "com.netflix.partner.activation" to ExtraKind.PARTNER,
         "com.amazon.appmanager" to ExtraKind.PARTNER,
+        "com.mi.global.bbs" to ExtraKind.CONTENT,
+        // Apps de Google que funcionan por su cuenta: nada del sistema depende de ellas.
+        "com.google.android.youtube" to ExtraKind.GOOGLE,
+        "com.google.android.apps.youtube.music" to ExtraKind.GOOGLE,
+        "com.google.android.videos" to ExtraKind.GOOGLE,
+        "com.google.android.apps.tachyon" to ExtraKind.GOOGLE,
+        "com.google.android.apps.subscriptions.red" to ExtraKind.GOOGLE,
+        "com.google.android.apps.books" to ExtraKind.GOOGLE,
+        "com.google.android.apps.docs" to ExtraKind.GOOGLE,
+        "com.google.android.gm" to ExtraKind.GOOGLE,
+        "com.google.android.feedback" to ExtraKind.TELEMETRY,
+        "com.google.android.printservice.recommendation" to ExtraKind.TOOL,
     )
 }

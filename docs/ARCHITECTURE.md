@@ -8,8 +8,9 @@
 - **Ajustes reversibles**: `ReversibleSettings` (dominio, con pruebas) guarda el valor original *antes* de escribir, no
   toca nada que luego no pudiera devolver, vuelve atrás si falla a medias y restaura en orden inverso. `SettingsWriter`
   lo conecta con Shizuku y Room. Lo comparten Mejoras y el modo frío.
-- **Modo frío**: servicio en primer plano. Antes del primer cambio programa `CoolingRestoreWorker`, que restaura si el
-  proceso muere. También se restaura al abrir la app y al actualizarla. Si ninguna medida se aplica, no hay sesión.
+- **Modo frío**: servicio en primer plano. Antes del primer cambio, el proceso privilegiado queda encargado de devolverlo
+  todo si muere la app (`guard`/`giveBack`). Detrás hay una alarma y `CoolingRestoreWorker`, y se comprueba otra vez al
+  abrir la app y al actualizarla. Si ninguna medida se aplica, no hay sesión.
 - **Errores**: las tareas de larga duración apagan su indicador en `finally` y lo inesperado llega a `onError`, que avisa
   en pantalla. Nunca se muestra como éxito.
 - **Fondo**: sombreador AGSL a un cuarto de resolución y 25 fps, solo en Inicio y Frío. Se detiene con ahorro de

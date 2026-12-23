@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julen.glaciar.AppContainer
 import com.julen.glaciar.R
 import com.julen.glaciar.core.system.CoolingAction
+import com.julen.glaciar.core.system.CoolingProblem
+import com.julen.glaciar.core.system.CoolingRestoreWorker
 import com.julen.glaciar.core.system.CoolingSession
 import com.julen.glaciar.domain.AppInfo
 import com.julen.glaciar.domain.ProtectedPackages
@@ -43,6 +46,7 @@ import com.julen.glaciar.ui.component.LocalScreenPadding
 import com.julen.glaciar.ui.component.ResultLine
 import com.julen.glaciar.ui.component.ScreenTitle
 import com.julen.glaciar.ui.component.SectionTitle
+import com.julen.glaciar.ui.component.SoftButton
 import com.julen.glaciar.ui.glass.Panel
 import com.julen.glaciar.ui.theme.tabular
 import java.text.DateFormat
@@ -50,6 +54,7 @@ import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /** @param closable false = de sistema o con un papel activo: se enseña como causa, pero no se ofrece cerrarla. */
 data class CpuRow(val app: AppInfo, val percent: Float, val closable: Boolean)
@@ -78,18 +83,24 @@ class CoolViewModel(private val container: AppContainer) : ViewModel() {
 
     private suspend fun readCpu() {
         if (apps.isEmpty()) apps = container.apps.load().associateBy { it.packageName }
-        val roles = container.apps.activeRoles().packages
+        val roles = container.apps.activeRoles()
         val use = container.cleaner.cpuUse(apps.keys) ?: return
         state.update { s ->
             s.copy(cpu = use.filter { it.percent >= 1f }.take(8).map { u ->
                 val app = apps.getValue(u.packageName)
-                CpuRow(app, u.percent, !app.isSystem && u.packageName !in roles && !ProtectedPackages.isProtected(u.packageName))
+                CpuRow(app, u.percent, !app.isSystem && roles.complete && u.packageName !in roles.packages && !ProtectedPackages.isProtected(u.packageName))
             })
         }
     }
 
     fun toggle(pkg: String) = state.update { it.copy(stop = if (pkg in it.stop) it.stop - pkg else it.stop + pkg) }
-    fun start() { container.cooling.start(state.value.stop.toList()); state.update { it.copy(stop = emptySet()) } }
+    /** Solo las marcadas que siguen a la vista: una que ha salido de la lista ya no gasta y nadie espera que se cierre. */
+    fun start() {
+        val visible = state.value.run { cpu.filter { it.closable && it.app.packageName in stop }.map { it.app.packageName } }
+        container.cooling.start(visible)
+        state.update { it.copy(stop = emptySet()) }
+    }
+    fun restore() { container.scope.launch { if (!container.cooling.recover()) CoolingRestoreWorker.retryNow(container.context) } }
     fun stop() = container.cooling.stop()
 }
 
@@ -98,7 +109,8 @@ fun CoolScreen(container: AppContainer) {
     val vm = viewModel { CoolViewModel(container) }
     val state by vm.state.collectAsStateWithLifecycle()
     val session by container.cooling.session.collectAsStateWithLifecycle()
-    val failed by container.cooling.failed.collectAsStateWithLifecycle()
+    val problem by container.cooling.problem.collectAsStateWithLifecycle()
+    val pending by remember { container.cooling.pendingRestore }.collectAsStateWithLifecycle(false)
     val access = rememberAccess(container)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(access, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.watch() } }
@@ -108,15 +120,25 @@ fun CoolScreen(container: AppContainer) {
     LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("title") { ScreenTitle(stringResource(R.string.tab_cool)) }
         item("live") { Live(state, session) }
-        if (access != Access.READY) item("access") { AccessCard(container, access) }
-        else item("mode") {
+        if (pending) item("pending") {
+            Panel {
+                Text(stringResource(R.string.cooling_stuck_title), style = MaterialTheme.typography.titleMedium)
+                Hint(stringResource(R.string.cooling_stuck))
+                Spacer(Modifier.height(14.dp))
+                SoftButton(stringResource(R.string.cooling_restore_now), vm::restore)
+            }
+        }
+        if (access != Access.READY) {
+            item("access") { AccessCard(container, access) }
+            if (problem != null) item("problem") { ResultLine(problem?.let { stringResource(it.text) }) }
+        } else item("mode") {
             val active = session
             Panel {
                 if (active == null) {
                     Text(stringResource(R.string.cooling_title), style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(6.dp))
                     Hint(stringResource(R.string.cooling_text))
-                    ResultLine(if (failed) stringResource(R.string.cooling_failed) else null)
+                    ResultLine(problem?.let { stringResource(it.text) })
                     Spacer(Modifier.height(16.dp))
                     GlassButton(stringResource(R.string.cooling_start), { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.AcUnit)
                 } else {
@@ -125,7 +147,11 @@ fun CoolScreen(container: AppContainer) {
                     Hint(stringResource(R.string.cooling_until, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(active.endsAt))))
                     active.target?.let { Hint(stringResource(R.string.cooling_target, it)) }
                     Spacer(Modifier.height(8.dp))
-                    active.actions.forEach { Text("· " + stringResource(it.text), style = MaterialTheme.typography.bodyMedium) }
+                    active.actions.forEach { action ->
+                        // El ajuste es una cosa y lo que hace el panel, otra: si no ha bajado, se dice.
+                        val text = if (action == CoolingAction.REFRESH_60 && active.displayHz > 61) stringResource(R.string.cooling_refresh_ignored, active.displayHz) else stringResource(action.text)
+                        Text("· $text", style = MaterialTheme.typography.bodyMedium)
+                    }
                     if (active.alreadySaving) Text("· " + stringResource(R.string.cooling_already_saving), style = MaterialTheme.typography.bodyMedium)
                     else if (CoolingAction.POWER_SAVE !in active.actions && active.samples.size > 1) Hint(stringResource(R.string.cooling_no_power_save))
                     Spacer(Modifier.height(16.dp))
@@ -133,7 +159,7 @@ fun CoolScreen(container: AppContainer) {
                 }
             }
         }
-        if (state.cpu.isNotEmpty()) {
+        if (access == Access.READY && state.cpu.isNotEmpty()) {
             item("cpuTitle") { SectionTitle(stringResource(R.string.cpu_title)) }
             if (session == null) item("cpuHint") { Hint(stringResource(R.string.cpu_text), Modifier.padding(horizontal = 4.dp)) }
             items(state.cpu, key = { it.app.packageName }, contentType = { "cpu" }) { row ->
@@ -176,6 +202,14 @@ private fun Live(state: CoolState, session: CoolingSession?) {
 private fun Sensor(name: String, value: Float?, modifier: Modifier) = androidx.compose.foundation.layout.Column(modifier) {
     Hint(name)
     Text(value?.let { stringResource(R.string.degrees, it) } ?: "—", style = MaterialTheme.typography.titleMedium.tabular, maxLines = 1)
+}
+
+private val CoolingProblem.text get() = when (this) {
+    CoolingProblem.NOT_READY -> R.string.cooling_not_ready
+    CoolingProblem.NOT_RESTORED -> R.string.cooling_not_restored
+    CoolingProblem.NOTHING_APPLIED -> R.string.cooling_failed
+    CoolingProblem.NOTHING_LEFT -> R.string.cooling_nothing_left
+    CoolingProblem.LOST -> R.string.cooling_lost
 }
 
 private val CoolingAction.text get() = when (this) {

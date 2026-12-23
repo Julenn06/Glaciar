@@ -29,7 +29,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-data class FileScan(val junk: List<JunkFile>, val scannedFiles: Int, val scannedBytes: Long)
+data class FileScan(val junk: List<JunkFile>, val scannedFiles: Int)
 
 /** @param paths archivos que ya no están, comprobado después de borrar. */
 data class FileDeletion(val result: CleanResult, val paths: Set<String>)
@@ -114,7 +114,7 @@ class FilesRepository(private val context: Context, private val dao: GlaciarDao,
                 .forEach { identical -> JunkRules.duplicates(identical).forEach { junk[it.file.path] = it } }
         }
         JunkRules.large(files, junk.values.toList()).forEach { junk[it.file.path] = it }
-        FileScan(junk.values.sortedByDescending { it.file.size }, files.size, files.sumOf { it.size })
+        FileScan(junk.values.sortedByDescending { it.file.size }, files.size)
     }
 
     private fun apkFacts(path: String): ApkFacts? {
@@ -156,7 +156,7 @@ class FilesRepository(private val context: Context, private val dao: GlaciarDao,
             MediaScannerConnection.scanFile(context, gone.map { it.file.path }.toTypedArray(), null, null)
             dao.addHistory(HistoryEntry(at = System.currentTimeMillis(), kind = HistoryKind.FILES.name, bytes = gone.sumOf { it.file.size }, count = gone.size))
         }
-        FileDeletion(CleanResult(gone.size == targets.size, gone.sumOf { it.file.size }, gone.size), gone.mapTo(HashSet()) { it.file.path })
+        FileDeletion(CleanResult(gone.size == targets.size, gone.sumOf { it.file.size }, gone.size, targets.size), gone.mapTo(HashSet()) { it.file.path })
     }
 
     /** Dentro del almacenamiento compartido y fuera de Android/, salvo lo recibido por chat, y nunca una copia de seguridad. La ruta real descarta enlaces. */

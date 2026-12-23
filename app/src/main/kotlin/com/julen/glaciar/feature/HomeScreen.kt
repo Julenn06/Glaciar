@@ -5,7 +5,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,25 +19,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,14 +59,17 @@ import com.julen.glaciar.core.system.TuneUpResult
 import com.julen.glaciar.core.system.TuneUpStep
 import com.julen.glaciar.core.update.UpdateState
 import com.julen.glaciar.domain.HeatLevel
+import com.julen.glaciar.ui.component.FitText
 import com.julen.glaciar.ui.component.GlassButton
 import com.julen.glaciar.ui.component.GlassIconButton
+import com.julen.glaciar.ui.component.GlassSheet
 import com.julen.glaciar.ui.component.Hint
 import com.julen.glaciar.ui.component.LevelTube
 import com.julen.glaciar.ui.component.ListRow
 import com.julen.glaciar.ui.component.LocalScreenPadding
 import com.julen.glaciar.ui.component.RollingBytes
 import com.julen.glaciar.ui.component.bytes
+import com.julen.glaciar.ui.component.flip
 import com.julen.glaciar.ui.glass.LocalIceBackdrop
 import com.julen.glaciar.ui.glass.Panel
 import com.julen.glaciar.ui.glass.glassRim
@@ -72,7 +77,6 @@ import com.julen.glaciar.ui.glass.glassTint
 import com.julen.glaciar.ui.glass.liquidGlass
 import com.julen.glaciar.ui.theme.LocalReducedMotion
 import com.julen.glaciar.ui.theme.tabular
-import com.kyant.shapes.RoundedRectangle
 import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -83,13 +87,17 @@ data class HomeState(
     val plan: TuneUpPlan? = null,
     val running: TuneUpStep? = null,
     val result: TuneUpResult? = null,
+    /** Pasos que se han desmarcado en la hoja: siguen así aunque se vuelva a analizar. */
+    val skipped: Set<TuneUpStep> = emptySet(),
+    val sheet: Boolean = false,
 )
 
 class HomeViewModel(private val container: AppContainer) : ViewModel() {
     val state = MutableStateFlow(HomeState())
 
     fun analyze() {
-        if (state.value.analyzing || state.value.running != null) return
+        // Con la hoja abierta el plan no cambia: lo que se confirma es exactamente lo que se está viendo.
+        if (state.value.analyzing || state.value.running != null || state.value.sheet) return
         state.update { it.copy(analyzing = true, result = null) }
         viewModelScope.launch(container.onError) {
             try {
@@ -101,6 +109,10 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun openSheet() = state.update { it.copy(sheet = true) }
+    fun closeSheet() = state.update { it.copy(sheet = false) }
+    fun toggle(step: TuneUpStep) = state.update { it.copy(skipped = it.skipped.flip(step)) }
+
     fun run(steps: Set<TuneUpStep>) {
         val plan = state.value.plan ?: return
         if (state.value.running != null || steps.isEmpty()) return
@@ -109,8 +121,9 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         container.scope.launch {
             try {
                 val result = container.optimizer.run(plan, steps) { step -> state.update { it.copy(running = step) } }
+                container.monitor.spaceChanged()
                 val next = container.optimizer.plan()
-                state.update { it.copy(result = result, plan = next) }
+                state.update { it.copy(result = result, plan = next, skipped = emptySet()) }
             } finally {
                 state.update { it.copy(running = null) }
             }
@@ -118,7 +131,6 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(container: AppContainer, onTab: (Int) -> Unit, openSettings: () -> Unit, openHistory: () -> Unit, openTool: (Tool) -> Unit) {
     val vm = viewModel { HomeViewModel(container) }
@@ -127,10 +139,12 @@ fun HomeScreen(container: AppContainer, onTab: (Int) -> Unit, openSettings: () -
     val update by container.updater.state.collectAsStateWithLifecycle()
     val freed by remember { container.dao.freedStorage() }.collectAsStateWithLifecycle(0L)
     val access = rememberAccess(container)
-    var sheet by remember { mutableStateOf(false) }
     WhenVisible(access) { vm.analyze() }
 
-    LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val list = rememberLazyListState()
+    // Lo medido sale en la tarjeta de arriba: si se ha lanzado con la pantalla desplazada, se vuelve a ella.
+    LaunchedEffect(state.running != null) { if (state.running != null) list.animateScrollToItem(0) }
+    LazyColumn(state = list, contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item("bar") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
@@ -143,8 +157,8 @@ fun HomeScreen(container: AppContainer, onTab: (Int) -> Unit, openSettings: () -
         }
         item("drop") { Drop(stats, Modifier.fillMaxWidth().padding(vertical = 14.dp)) }
         if (access != Access.READY) item("access") { AccessCard(container, access) }
-        else item("tune") { TuneCard(state, onOpen = { sheet = true }, onAnalyze = vm::analyze) }
-        item("metrics") { Metrics(stats, onTab) }
+        else item("tune") { TuneCard(state, onOpen = vm::openSheet, onAnalyze = vm::analyze) }
+        item("metrics") { Metrics(stats, onTab, openTool) }
         item("tools") { ToolGrid(openTool) }
         if (freed > 0) item("freed") {
             Panel(onClick = openHistory, padding = 18.dp) {
@@ -155,13 +169,7 @@ fun HomeScreen(container: AppContainer, onTab: (Int) -> Unit, openSettings: () -
     }
 
     val plan = state.plan
-    if (sheet && plan != null) {
-        ModalBottomSheet(
-            onDismissRequest = { sheet = false },
-            shape = RoundedRectangle(36.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) { TuneSheet(plan) { steps -> sheet = false; vm.run(steps) } }
-    }
+    if (state.sheet && plan != null) GlassSheet(vm::closeSheet) { close -> TuneSheet(plan, state.skipped, vm::toggle) { steps -> close { vm.run(steps) } } }
 }
 
 /** La gota: temperatura real de la batería dentro de una lente que refracta el hielo. Se puede arrastrar y estirar. */
@@ -196,14 +204,18 @@ private fun Drop(stats: DeviceStats?, modifier: Modifier = Modifier) {
                 }
                 .then(
                     if (reduced) Modifier else Modifier.pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragEnd = { scope.launch { offset.animateTo(Offset.Zero, spring(0.32f, 260f)) } },
-                            onDragCancel = { scope.launch { offset.animateTo(Offset.Zero, spring(0.32f, 260f)) } },
-                        ) { change, drag ->
-                            change.consume()
-                            // Resistencia creciente: la gota nunca se despega.
-                            val pull = 1f / (1f + offset.value.getDistance() / 120f)
-                            scope.launch { offset.snapTo(offset.value + drag * pull) }
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            // Hay que empezar hacia un lado: hacia arriba o abajo se está desplazando la pantalla.
+                            val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+                            drag(start.id) { change ->
+                                // Resistencia creciente: la gota nunca se despega.
+                                val pull = 1f / (1f + offset.value.getDistance() / 120f)
+                                val move = change.positionChange() * pull
+                                change.consume()
+                                scope.launch { offset.snapTo(offset.value + move) }
+                            }
+                            scope.launch { offset.animateTo(Offset.Zero, spring(0.32f, 260f)) }
                         }
                     },
                 )
@@ -238,29 +250,34 @@ private fun TuneCard(state: HomeState, onOpen: () -> Unit, onAnalyze: () -> Unit
                     }
                     result != null -> {
                         Text(stringResource(R.string.tune_done), style = MaterialTheme.typography.titleLarge)
-                        result.cache?.let { Hint(if (it.ok) stringResource(R.string.result_cache, bytes(it.freedBytes)) else stringResource(R.string.result_cache_failed)) }
-                        result.memory?.let { Hint(if (it.ok) pluralStringResource(R.plurals.result_memory, it.count, it.count, bytes(it.freedBytes)) else stringResource(R.string.result_memory_failed)) }
+                        result.cache?.let { Hint(cacheText(it)) }
+                        result.memory?.let { Hint(memoryText(it)) }
                         result.tweaks?.let { Hint(pluralStringResource(R.plurals.result_tweaks, it, it)) }
                     }
                     plan == null -> {
                         Text(stringResource(if (state.analyzing) R.string.tune_analyzing else R.string.tune_title), style = MaterialTheme.typography.titleLarge)
                         Hint(stringResource(R.string.tune_analyzing_text))
                     }
-                    !plan.hasWork -> {
+                    plan.steps.isEmpty() && plan.unreadable.isNotEmpty() -> {
+                        Text(stringResource(R.string.tune_unreadable), style = MaterialTheme.typography.titleLarge)
+                        Hint(unreadableText(plan.unreadable))
+                    }
+                    plan.steps.isEmpty() -> {
                         Text(stringResource(R.string.tune_nothing), style = MaterialTheme.typography.titleLarge)
                         Hint(stringResource(R.string.tune_nothing_text))
                     }
                     else -> {
                         Text(stringResource(R.string.tune_title), style = MaterialTheme.typography.titleLarge)
-                        Hint(stringResource(R.string.tune_cache_line, bytes(plan.cacheBytes)))
-                        if (plan.closable.isNotEmpty()) Hint(pluralStringResource(R.plurals.tune_memory_line, plan.closable.size, plan.closable.size, bytes(plan.closableBytes)))
-                        if (plan.tweaks.isNotEmpty()) Hint(pluralStringResource(R.plurals.tune_tweaks_line, plan.tweaks.size, plan.tweaks.size))
+                        plan.cacheBytes?.let { Hint(stringResource(R.string.tune_cache_line, bytes(it))) }
+                        plan.closable?.takeIf { it.isNotEmpty() }?.let { Hint(pluralStringResource(R.plurals.tune_memory_line, it.size, it.size, bytes(plan.closableBytes))) }
+                        plan.tweaks?.takeIf { it.isNotEmpty() }?.let { Hint(pluralStringResource(R.plurals.tune_tweaks_line, it.size, it.size)) }
+                        if (plan.unreadable.isNotEmpty()) Hint(unreadableText(plan.unreadable))
                     }
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
-        val ready = state.plan?.hasWork == true
+        val ready = !state.plan?.steps.isNullOrEmpty()
         GlassButton(
             text = stringResource(if (ready) R.string.tune_action else R.string.tune_again),
             onClick = if (ready) onOpen else onAnalyze,
@@ -273,45 +290,43 @@ private fun TuneCard(state: HomeState, onOpen: () -> Unit, onAnalyze: () -> Unit
 
 /** Enseña exactamente qué se va a hacer y deja quitar pasos antes de empezar. */
 @Composable
-private fun TuneSheet(plan: TuneUpPlan, onRun: (Set<TuneUpStep>) -> Unit) {
-    val available = remember(plan) {
-        buildSet {
-            if (plan.cacheBytes > 0) add(TuneUpStep.CACHE)
-            if (plan.closable.isNotEmpty()) add(TuneUpStep.MEMORY)
-            if (plan.tweaks.isNotEmpty()) add(TuneUpStep.TWEAKS)
-        }
+private fun TuneSheet(plan: TuneUpPlan, skipped: Set<TuneUpStep>, toggle: (TuneUpStep) -> Unit, onRun: (Set<TuneUpStep>) -> Unit) {
+    val chosen = plan.steps - skipped
+    Text(stringResource(R.string.sheet_title), Modifier.padding(8.dp), style = MaterialTheme.typography.headlineSmall)
+    if (TuneUpStep.CACHE in plan.steps) ListRow(stringResource(R.string.step_cache), stringResource(R.string.step_cache_text), value = bytes(plan.cacheBytes ?: 0), checked = TuneUpStep.CACHE in chosen, onClick = { toggle(TuneUpStep.CACHE) })
+    if (TuneUpStep.MEMORY in plan.steps) {
+        val apps = plan.closable.orEmpty()
+        ListRow(stringResource(R.string.step_memory), apps.take(4).joinToString { it.label } + if (apps.size > 4) "…" else "", value = bytes(plan.closableBytes), checked = TuneUpStep.MEMORY in chosen, onClick = { toggle(TuneUpStep.MEMORY) })
     }
-    var chosen by remember(plan) { mutableStateOf(if (plan.cacheBytes < TuneUpPlan.MIN_CACHE) available - TuneUpStep.CACHE else available) }
-    fun toggle(step: TuneUpStep) { chosen = if (step in chosen) chosen - step else chosen + step }
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.sheet_title), Modifier.padding(8.dp), style = MaterialTheme.typography.headlineSmall)
-        if (TuneUpStep.CACHE in available) ListRow(stringResource(R.string.step_cache), stringResource(R.string.step_cache_text), value = bytes(plan.cacheBytes), checked = TuneUpStep.CACHE in chosen, onClick = { toggle(TuneUpStep.CACHE) })
-        if (TuneUpStep.MEMORY in available) ListRow(stringResource(R.string.step_memory), plan.closable.take(4).joinToString { it.label } + if (plan.closable.size > 4) "…" else "", value = bytes(plan.closableBytes), checked = TuneUpStep.MEMORY in chosen, onClick = { toggle(TuneUpStep.MEMORY) })
-        if (TuneUpStep.TWEAKS in available) {
-            val names = plan.tweaks.map { stringResource(it.id.title) }
-            ListRow(stringResource(R.string.step_tweaks), names.joinToString(), checked = TuneUpStep.TWEAKS in chosen, onClick = { toggle(TuneUpStep.TWEAKS) })
-        }
-        Spacer(Modifier.height(10.dp))
-        GlassButton(stringResource(R.string.sheet_run), { onRun(chosen) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty())
+    if (TuneUpStep.TWEAKS in plan.steps) {
+        val names = plan.tweaks.orEmpty().map { stringResource(it.id.title) }
+        ListRow(stringResource(R.string.step_tweaks), names.joinToString(), checked = TuneUpStep.TWEAKS in chosen, onClick = { toggle(TuneUpStep.TWEAKS) })
     }
+    GlassButton(stringResource(R.string.sheet_run), { onRun(chosen) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty())
 }
 
 @Composable
-private fun Metrics(stats: DeviceStats?, onTab: (Int) -> Unit) {
+private fun unreadableText(steps: Set<TuneUpStep>): String = stringResource(
+    R.string.tune_unreadable_text,
+    steps.map { stringResource(when (it) { TuneUpStep.CACHE -> R.string.clean_caches; TuneUpStep.MEMORY -> R.string.clean_memory; TuneUpStep.TWEAKS -> R.string.step_tweaks }).lowercase() }.joinToString(),
+)
+
+@Composable
+private fun Metrics(stats: DeviceStats?, onTab: (Int) -> Unit, openTool: (Tool) -> Unit) {
     if (stats == null) return
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         val used = stats.memoryTotal - stats.memoryAvailable
         Metric(stringResource(R.string.metric_memory), stringResource(R.string.metric_free, bytes(stats.memoryAvailable)), used.toFloat() / stats.memoryTotal.coerceAtLeast(1), Modifier.weight(1f)) { onTab(TAB_CLEAN) }
-        val stored = stats.storageTotal - stats.storageFree
-        Metric(stringResource(R.string.metric_storage), stringResource(R.string.metric_free, bytes(stats.storageFree)), stored.toFloat() / stats.storageTotal.coerceAtLeast(1), Modifier.weight(1f)) { onTab(TAB_APPS) }
+        val total = stats.storageTotal; val free = stats.storageFree
+        if (total != null && free != null) Metric(stringResource(R.string.metric_storage), stringResource(R.string.metric_free, bytes(free)), (total - free).toFloat() / total.coerceAtLeast(1), Modifier.weight(1f)) { openTool(Tool.STORAGE) }
     }
 }
 
 @Composable
 private fun Metric(title: String, value: String, fraction: Float, modifier: Modifier, onClick: () -> Unit) {
     Panel(modifier, padding = 18.dp, onClick = onClick) {
-        Hint(title)
-        Text(value, style = MaterialTheme.typography.titleMedium.tabular, maxLines = 1)
+        FitText(title, MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FitText(value, MaterialTheme.typography.titleMedium.tabular)
         Spacer(Modifier.height(12.dp))
         LevelTube(fraction)
     }

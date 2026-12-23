@@ -42,6 +42,6 @@ class StorageRepository(private val context: Context, private val privileged: Pr
         val gone = if (left == null) emptyList() else confirmed.filter { (it.area to it.packageName) !in left }
         val freed = gone.sumOf { it.bytes }
         if (gone.isNotEmpty()) dao.addHistory(HistoryEntry(at = System.currentTimeMillis(), kind = HistoryKind.LEFTOVERS.name, bytes = freed, count = gone.size))
-        CleanResult(gone.size == targets.size, freed, gone.size)
+        CleanResult(gone.size == targets.size, freed, gone.size, targets.size)
     }
 }

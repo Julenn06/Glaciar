@@ -16,12 +16,13 @@ normal y resplandor alpino si se calienta.
 | Limpiar | Cachés de todas las apps | El mecanismo del propio Android (`trim-caches`) |
 | | Memoria | Cierra apps en segundo plano y cuenta solo la RAM física que ocupaban |
 | | Archivos | Instaladores sobrantes, duplicados byte a byte, temporales y archivos enormes |
-| Apps | Sin usar, más pesadas y extras de fábrica | Desinstala, desactiva o restringe, y comprueba el estado después |
+| Apps | Todas, sin usar, de fábrica y quitadas | Desinstala, archiva, desactiva o limita, de una en una o varias a la vez, y comprueba el estado después |
+| | Ficha de cada app | Versión, quién la instaló, tamaño, permisos de segundo plano, guardar su APK y compilarla |
 | Frío | Sensores en vivo y modo frío | 60 Hz, ahorro de batería y cierre de lo que gasta CPU; lo restaura todo al terminar |
 | Mejoras | Ajustes recomendados | Los aplica, los comprueba y se pueden deshacer uno a uno |
 | | Acelerar la apertura de apps | Compila las apps que usas según su perfil (`speed-profile`) |
 | Herramientas | Batería | Salud estimada, ciclos, vatios en directo, consumo por app y cuánto descansa el móvil |
-| | Mapa de archivos | Qué ocupa el espacio por tipo y carpeta a carpeta |
+| | Mapa de archivos | Qué ocupa el espacio por tipo y carpeta a carpeta, con buscador |
 | | Fotos repetidas | Tomas casi iguales y capturas viejas, a la papelera y recuperables durante 30 días |
 | | WhatsApp | Vídeos, fotos, audios y estados por antigüedad; nunca mensajes ni copias de seguridad |
 | | Restos de apps | Carpetas de apps ya desinstaladas y carpetas vacías |
@@ -38,6 +39,8 @@ normal y resplandor alpino si se calienta.
 - **Ninguna app puede enfriar un móvil.** Solo puede hacer que genere menos calor. El modo frío hace eso.
 - **Vaciar cachés no acelera el móvil.** Recupera espacio, y las apps las vuelven a crear.
 - **Tener la RAM llena no es malo.** Android la aprovecha a propósito; cierra solo lo que no vayas a usar.
+- **Las apps de fábrica no se pueden quitar del todo en Android 17** sin root. Glaciar las desactiva: dejan de gastar y de
+  verse, y se reactivan cuando quieras.
 - Android no permite que otra app vacíe la caché de *una* app concreta. Glaciar abre su ficha para que lo hagas tú.
 
 ## Instalación

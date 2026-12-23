@@ -1,0 +1,39 @@
+package com.julen.glaciar.core.shizuku
+
+import android.os.Bundle
+import android.os.Process
+import com.julen.glaciar.domain.SettingKey
+
+/** Resultado de una orden privilegiada. Que termine bien no prueba el efecto: quien la pide lo mide después. */
+data class OpResult(val ok: Boolean, val detail: String)
+
+/** Fachada tipada sobre [ShizukuManager]: ningún repositorio maneja códigos ni Bundles. */
+class Privileged(private val shizuku: ShizukuManager) {
+    val state get() = shizuku.state
+    val isReady: Boolean get() = shizuku.state.value is ShizukuState.Ready
+    private val user = Process.myUid() / 100_000
+
+    suspend fun onPackage(op: Int, packageName: String): OpResult = shizuku.withService { it.packageOperation(op, packageName, user) }.toOp()
+
+    suspend fun onSystem(op: Int): OpResult = shizuku.withService { it.systemOperation(op) }.toOp()
+
+    suspend fun read(source: Int): String? = (shizuku.withService { it.read(source) } as? PrivilegedResult.Success)?.value
+
+    /** Null si no se pudieron leer: distinto de "la clave no existe", que da un valor null dentro del mapa. */
+    suspend fun readSettings(keys: Collection<SettingKey>): Map<SettingKey, String?>? {
+        val ids = keys.map { it.id }.toTypedArray()
+        val bundle = (shizuku.withService { it.readSettings(ids) } as? PrivilegedResult.Success)?.value ?: return null
+        if (!bundle.getBoolean(PrivilegedService.KEY_COMPLETE)) return null
+        return keys.associateWith { bundle.getString(it.id) }
+    }
+
+    suspend fun writeSetting(key: SettingKey, value: String?): OpResult =
+        shizuku.withService { it.writeSetting(key.table.id, key.name, value) }.toOp()
+
+    private val SettingKey.id get() = "${table.id}/$name"
+
+    private fun PrivilegedResult<Bundle>.toOp(): OpResult = when (this) {
+        is PrivilegedResult.Failure -> OpResult(false, detail ?: reason.name)
+        is PrivilegedResult.Success -> OpResult(value.getInt(Op.KEY_EXIT, Op.EXIT_REJECTED) == 0, value.getString(Op.KEY_OUT).orEmpty())
+    }
+}

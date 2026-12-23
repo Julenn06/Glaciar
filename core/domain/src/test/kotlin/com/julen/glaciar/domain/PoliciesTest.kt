@@ -1,0 +1,91 @@
+package com.julen.glaciar.domain
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PoliciesTest {
+    private val now = 1_000 * UnusedApps.DAY
+    private val noRoles = ActiveRoles(emptySet())
+    private fun app(
+        name: String, used: Long? = now, installed: Long = 0, system: Boolean = false, uid: Int = 10_001, bytes: Long = 100,
+    ) = AppInfo(name, name, uid, system, true, installed, used, bytes, 0, 0, false)
+
+    @Test fun `solo son abandonadas las apps de usuario con uso conocido y antiguo`() {
+        val old = now - 60 * UnusedApps.DAY
+        val apps = listOf(
+            app("com.vieja.app", old), app("com.activa.app"), app("com.nueva.app", 0, installed = now - UnusedApps.DAY),
+            app("com.sinDatos.app", null), app("com.sistema.app", old, system = true), app("com.teclado.app", old),
+            app("com.google.android.gms", old),
+        )
+        assertEquals(listOf("com.vieja.app"), UnusedApps.find(apps, now, 30, ActiveRoles(setOf("com.teclado.app"))).map { it.packageName })
+    }
+
+    @Test fun `no propone cerrar apps recientes, pequeñas, de sistema ni con un papel activo`() {
+        val hour = now - 3_600_000
+        val apps = listOf(
+            app("com.grande.app", hour, uid = 1), app("com.reciente.app", now - 1000, uid = 2), app("com.chica.app", hour, uid = 3),
+            app("com.sistema.app", hour, system = true, uid = 4), app("com.rol.app", hour, uid = 5),
+        )
+        val mem = (1..5).associateWith { AppMemory(it, if (it == 3) 1024 else 200L * 1024 * 1024, 1) }
+        assertEquals(listOf("com.grande.app"), BackgroundPolicy.closable(apps, mem, now, ActiveRoles(setOf("com.rol.app"))).map { it.first.packageName })
+    }
+
+    @Test fun `los paquetes criticos y la propia app estan protegidos`() {
+        listOf("android", "com.android.systemui", "com.miui.home", "com.julen.glaciar.debug", "com.android.providers.media", "moe.shizuku.privileged.api")
+            .forEach { assertTrue(ProtectedPackages.isProtected(it), it) }
+        assertFalse(ProtectedPackages.isProtected("com.spotify.music"))
+        // Un extra desactivable nunca puede ser a la vez un paquete protegido.
+        assertTrue(FactoryExtras.catalog.keys.none(ProtectedPackages::isProtected))
+    }
+
+    @Test fun `nombres de paquete invalidos se rechazan`() {
+        listOf("com.a;rm -rf", "../etc", "sinpunto", "", "com.a b", "-a.b", "com..a").forEach { assertFalse(PackageNames.isValid(it), it) }
+        assertTrue(PackageNames.isValid("com.miui.home"))
+    }
+
+    @Test fun `apk sobrante solo si lo instalado es igual o mas nuevo`() {
+        val f = FileEntry("/sdcard/Download/a.APK", 10, 0)
+        assertTrue(JunkRules.isApk(f))
+        assertTrue(JunkRules.classifyApk(f, ApkFacts("a.b", 5, 5)).preselected)
+        assertFalse(JunkRules.classifyApk(f, ApkFacts("a.b", 6, 5)).preselected)
+        assertFalse(JunkRules.classifyApk(f, ApkFacts("a.b", 6, null)).preselected)
+        assertFalse(JunkRules.classifyApk(f, null).preselected)
+    }
+
+    @Test fun `un temporal reciente no es basura`() {
+        assertFalse(JunkRules.isTemporary(FileEntry("/x/a.tmp", 1, now), now))
+        assertTrue(JunkRules.isTemporary(FileEntry("/x/a.tmp", 1, now - 3 * UnusedApps.DAY), now))
+        assertFalse(JunkRules.isTemporary(FileEntry("/x/foto.jpg", 1, 0), now))
+    }
+
+    @Test fun `de los duplicados se conserva el mas antiguo y nada va marcado`() {
+        val a = FileEntry("/s/a.jpg", 5, 100); val b = FileEntry("/s/b.jpg", 5, 50); val c = FileEntry("/s/c.jpg", 5, 200)
+        val r = JunkRules.duplicates(listOf(a, b, c))
+        assertEquals(listOf(a, c), r.map { it.file })
+        assertTrue(r.none { it.preselected })
+    }
+
+    @Test fun `estado de los ajustes, con claves ausentes y de HyperOS`() {
+        val anim = Tweaks.all.first { it.id == TweakId.FAST_ANIMATIONS }
+        val keys = anim.targets.map { it.key }
+        assertEquals(TweakState.NOT_APPLIED, Tweaks.state(anim, mapOf(keys[0] to "1.0", keys[1] to "0.5", keys[2] to "0.5")))
+        assertEquals(TweakState.APPLIED, Tweaks.state(anim, keys.associateWith { "0.50" }))
+        assertEquals(TweakState.NOT_APPLIED, Tweaks.state(anim, emptyMap()))
+        val hyper = Tweaks.all.first { it.id == TweakId.NO_DIAGNOSTICS }
+        assertEquals(TweakState.UNAVAILABLE, Tweaks.state(hyper, emptyMap()))
+        assertEquals(TweakState.APPLIED, Tweaks.state(hyper, mapOf(hyper.targets[0].key to "0")))
+    }
+
+    @Test fun `el proceso privilegiado solo escribe claves y valores previstos`() {
+        val dns = SettingKey(SettingsTable.GLOBAL, "private_dns_specifier")
+        assertTrue(SettingsAllowList.canWrite(dns, "dns.adguard-dns.com"))
+        assertFalse(SettingsAllowList.canWrite(dns, "a b; reboot"))
+        assertFalse(SettingsAllowList.canWrite(SettingKey(SettingsTable.GLOBAL, "adb_enabled"), "1"))
+        assertFalse(SettingsAllowList.canWrite(SettingKey(SettingsTable.SYSTEM, "private_dns_specifier"), "dns.google"))
+        assertTrue(SettingsAllowList.canWrite(dns, null))
+        // Todo lo que el catálogo quiere escribir tiene que estar permitido.
+        Tweaks.all.flatMap { it.targets }.forEach { assertTrue(SettingsAllowList.canWrite(it.key, it.value), it.key.name) }
+    }
+}

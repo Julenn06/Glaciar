@@ -1,0 +1,82 @@
+package com.julen.glaciar
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.julen.glaciar.core.data.GlaciarDatabase
+import com.julen.glaciar.core.data.Preferences
+import com.julen.glaciar.core.shizuku.Privileged
+import com.julen.glaciar.core.shizuku.ShizukuManager
+import com.julen.glaciar.core.shizuku.ShizukuState
+import com.julen.glaciar.core.system.AppsRepository
+import com.julen.glaciar.core.system.Cleaner
+import com.julen.glaciar.core.system.CoolingController
+import com.julen.glaciar.core.system.DeviceMonitor
+import com.julen.glaciar.core.system.FilesRepository
+import com.julen.glaciar.core.system.Optimizer
+import com.julen.glaciar.core.system.SettingsWriter
+import com.julen.glaciar.core.system.TweaksRepository
+import com.julen.glaciar.core.update.Updater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/** Grafo de dependencias, a mano: es pequeño y así el arranque no paga un framework. */
+class AppContainer(context: Context) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val io = Dispatchers.IO
+    val dao by lazy { GlaciarDatabase.open(context).dao() }
+    val preferences = Preferences(context)
+    val shizuku = ShizukuManager(context, io)
+    val privileged = Privileged(shizuku)
+    val monitor = DeviceMonitor(context, privileged, io, scope)
+    val apps by lazy { AppsRepository(context, privileged, dao, io) }
+    val cleaner by lazy { Cleaner(context, privileged, dao, io) }
+    val files by lazy { FilesRepository(context, dao, io) }
+    private val writer by lazy { SettingsWriter(privileged, dao) }
+    val tweaks by lazy { TweaksRepository(privileged, writer, dao) }
+    val cooling by lazy { CoolingController(context, privileged, writer, cleaner, monitor, dao, scope) }
+    val optimizer by lazy { Optimizer(privileged, apps, cleaner, tweaks) }
+    val updater by lazy { Updater(context, preferences, io, scope) }
+}
+
+class GlaciarApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        getSystemService(NotificationManager::class.java).createNotificationChannels(
+            listOf(
+                NotificationChannel(CHANNEL_COOLING, getString(R.string.channel_cooling), NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_MAINTENANCE, getString(R.string.channel_maintenance), NotificationManager.IMPORTANCE_LOW),
+            ),
+        )
+        container.shizuku.start()
+        container.scope.launch {
+            container.shizuku.state.map { it is ShizukuState.Ready }.distinctUntilChanged().filter { it }
+                .collect { container.cooling.recoverIfNeeded() }
+        }
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                // Revocar el permiso dentro de Shizuku no avisa: se vuelve a mirar cada vez que se abre la app.
+                container.shizuku.refresh()
+                container.updater.checkIfDue()
+            }
+        })
+    }
+
+    companion object {
+        const val CHANNEL_COOLING = "cooling"
+        const val CHANNEL_MAINTENANCE = "maintenance"
+    }
+}

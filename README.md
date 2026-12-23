@@ -1,0 +1,54 @@
+# Glaciar
+
+Limpiador y optimizador para Android pensado para el **Xiaomi 17 Ultra** (HyperOS, Android 17). Sin anuncios, sin
+cuentas, sin telemetría y sin cifras inventadas: cada número que enseña lo ha medido antes y después.
+
+![Inicio, modo frío y limpieza, en los temas Noche y Nieve](docs/img/pantallas.jpg)
+
+El fondo es hielo líquido y su color sigue la temperatura real de la batería: azul si está fresco, turquesa si es
+normal y resplandor alpino si se calienta.
+
+## Qué hace
+
+| Sección | Función | Cómo lo hace de verdad |
+|---|---|---|
+| Inicio | Puesta a punto en un toque | Enseña qué va a hacer, deja quitar pasos y mide el resultado |
+| Limpiar | Cachés de todas las apps | El mecanismo del propio Android (`trim-caches`) |
+| | Memoria | Cierra apps en segundo plano y cuenta solo la RAM física que ocupaban |
+| | Archivos | Instaladores sobrantes, duplicados byte a byte, temporales y archivos enormes |
+| Apps | Sin usar, más pesadas y extras de fábrica | Desinstala, desactiva o restringe, y comprueba el estado después |
+| Frío | Sensores en vivo y modo frío | 60 Hz, ahorro de batería y cierre de lo que gasta CPU; lo restaura todo al terminar |
+| Mejoras | Ajustes recomendados | Los aplica, los comprueba y se pueden deshacer uno a uno |
+| | Acelerar la apertura de apps | Compila las apps que usas según su perfil (`speed-profile`) |
+| Ajustes | Buscar actualizaciones | Consulta las releases de este repositorio, verifica el hash y la firma, e instala |
+
+## Lo que no promete
+
+- **Ninguna app puede enfriar un móvil.** Solo puede hacer que genere menos calor. El modo frío hace eso.
+- **Vaciar cachés no acelera el móvil.** Recupera espacio, y las apps las vuelven a crear.
+- **Tener la RAM llena no es malo.** Android la aprovecha a propósito; cierra solo lo que no vayas a usar.
+- Android no permite que otra app vacíe la caché de *una* app concreta. Glaciar abre su ficha para que lo hagas tú.
+
+## Instalación
+
+1. Descarga la APK de la [última versión](https://github.com/Julenn06/Glaciar/releases/latest) e instálala.
+2. Instala e inicia [Shizuku](https://shizuku.rikka.app/), que presta permisos de ADB sin root.
+3. Abre Glaciar y sigue las tarjetas de permisos.
+
+Requiere Android 13 o posterior. Las funciones propias de HyperOS solo aparecen si el móvil las tiene.
+
+## Compilar
+
+```
+./gradlew :core:domain:test :app:lintDebug :app:assembleDebug
+```
+
+Hace falta JDK 21 y el SDK de Android 37. Más detalles en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) y
+[docs/SECURITY.md](docs/SECURITY.md).
+
+## Licencias de terceros
+
+Google Sans Flex (SIL OFL 1.1, texto en `licencias/`), Shizuku API (MIT), Backdrop y Shapes de Kyant, OkHttp,
+AndroidX y Kotlin (Apache 2.0).
+
+Proyecto personal e independiente, sin relación con Xiaomi.

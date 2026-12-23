@@ -1,0 +1,212 @@
+package com.julen.glaciar.core.shizuku
+
+import android.os.Bundle
+import android.os.Process
+import com.julen.glaciar.domain.DexoptParser
+import com.julen.glaciar.domain.PackageNames
+import com.julen.glaciar.domain.ProtectedPackages
+import com.julen.glaciar.domain.SettingKey
+import com.julen.glaciar.domain.SettingsAllowList
+import com.julen.glaciar.domain.SettingsTable
+import java.io.File
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.system.exitProcess
+
+/** Códigos compartidos entre la app y el proceso privilegiado. */
+object Op {
+    const val CLOSE_BACKGROUND = 1
+    const val FORCE_STOP = 2
+    const val DISABLE = 3
+    const val ENABLE = 4
+    const val UNINSTALL = 5
+    const val RESTRICT_BACKGROUND = 6
+    const val ALLOW_BACKGROUND = 7
+    const val COMPILE = 8
+    const val GRANT_USAGE_ACCESS = 9
+    const val GRANT_ALL_FILES = 10
+
+    const val TRIM_CACHES = 100
+    const val POWER_SAVE_ON = 101
+    const val POWER_SAVE_OFF = 102
+
+    const val READ_THERMAL = 200
+    const val READ_CPU = 201
+    const val READ_PROCESS_MEMORY = 202
+    const val READ_NOT_OPTIMIZED = 203
+
+    const val KEY_EXIT = "exit"
+    const val KEY_OUT = "out"
+    const val EXIT_REJECTED = -1
+    const val EXIT_TIMEOUT = -2
+}
+
+/**
+ * Corre en el proceso que arranca Shizuku, con uid 2000 (shell) o 0 (root) y sin Context. Cada petición se traduce a
+ * una lista fija de argumentos ejecutada sin intérprete, así que ningún dato puede leerse como un comando.
+ */
+class PrivilegedService : IPrivilegedService.Stub() {
+
+    override fun destroy() = exitProcess(0)
+
+    override fun getUid(): Int = Process.myUid()
+
+    override fun packageOperation(operation: Int, packageName: String?, userId: Int): Bundle {
+        if (!PackageNames.isValid(packageName) || userId !in 0..MAX_USER) return rejected("paquete o usuario no válido")
+        val pkg = packageName!!
+        val self = pkg == SELF || pkg == "$SELF.debug"
+        // Defensa en profundidad: la app ya lo comprueba, pero este proceso no se fía de ella.
+        when (operation) {
+            Op.GRANT_USAGE_ACCESS, Op.GRANT_ALL_FILES -> if (!self) return rejected("solo para la propia app")
+            Op.CLOSE_BACKGROUND, Op.FORCE_STOP, Op.DISABLE, Op.UNINSTALL, Op.RESTRICT_BACKGROUND ->
+                if (ProtectedPackages.isProtected(pkg)) return rejected("paquete protegido")
+        }
+        val user = userId.toString()
+        return when (operation) {
+            Op.CLOSE_BACKGROUND -> run(listOf(AM, "kill", "--user", user, pkg))
+            Op.FORCE_STOP -> run(listOf(AM, "force-stop", "--user", user, pkg))
+            Op.DISABLE -> run(listOf(PM, "disable-user", "--user", user, pkg))
+            Op.ENABLE -> run(listOf(PM, "enable", "--user", user, pkg))
+            Op.UNINSTALL -> run(listOf(PM, "uninstall", "--user", user, pkg))
+            Op.RESTRICT_BACKGROUND -> appOp(user, pkg, "RUN_ANY_IN_BACKGROUND", "ignore")
+            Op.ALLOW_BACKGROUND -> appOp(user, pkg, "RUN_ANY_IN_BACKGROUND", "allow")
+            Op.COMPILE -> run(listOf(CMD, "package", "compile", "-m", "speed-profile", "--full", pkg), COMPILE_TIMEOUT)
+            Op.GRANT_USAGE_ACCESS -> appOp(user, pkg, "GET_USAGE_STATS", "allow")
+            Op.GRANT_ALL_FILES -> appOp(user, pkg, "MANAGE_EXTERNAL_STORAGE", "allow")
+            else -> rejected("operación desconocida")
+        }
+    }
+
+    private fun appOp(user: String, pkg: String, op: String, mode: String) =
+        run(listOf(CMD, "appops", "set", "--user", user, pkg, op, mode))
+
+    override fun systemOperation(operation: Int): Bundle = when (operation) {
+        // Pide más espacio libre del que cabe en el móvil: el sistema vacía todas las cachés que puede y para.
+        Op.TRIM_CACHES -> run(listOf(PM, "trim-caches", "999999999999"), TRIM_TIMEOUT)
+        Op.POWER_SAVE_ON -> run(listOf(CMD, "power", "set-mode", "1"))
+        Op.POWER_SAVE_OFF -> run(listOf(CMD, "power", "set-mode", "0"))
+        else -> rejected("operación desconocida")
+    }
+
+    override fun read(source: Int): String? = when (source) {
+        Op.READ_THERMAL -> output(listOf(DUMPSYS, "thermalservice"))
+        Op.READ_CPU -> output(listOf(DUMPSYS, "cpuinfo"))
+        Op.READ_PROCESS_MEMORY -> processMemory()
+        // El volcado completo ronda los 250 KB: se resume aquí para no cruzar el límite de una transacción.
+        Op.READ_NOT_OPTIMIZED -> output(listOf(DUMPSYS, "package", "dexopt"), MAX_DUMP)
+            ?.let { DexoptParser.notOptimized(it).joinToString("\n") }
+        else -> null
+    }
+
+    /** `uid rssAnon` de cada proceso de app: la RAM que solo le pertenece a él. */
+    private fun processMemory(): String = buildString {
+        File("/proc").list()?.forEach { pid ->
+            if (!pid[0].isDigit()) return@forEach
+            runCatching {
+                var uid = -1; var anon = 0L
+                File("/proc/$pid/status").forEachLine { line ->
+                    when {
+                        line.startsWith("Uid:") -> uid = number(line).toInt()
+                        line.startsWith("RssAnon:") -> anon = number(line)
+                    }
+                }
+                if (uid >= Process.FIRST_APPLICATION_UID) append(uid).append(' ').append(anon).append('\n')
+            } // El proceso puede morir mientras se lee.
+        }
+    }
+
+    private fun number(line: String): Long = line.substringAfter(':').trim().takeWhile(Char::isDigit).toLong()
+
+    override fun readSettings(keys: Array<out String>?): Bundle {
+        val result = Bundle()
+        val wanted = keys.orEmpty().take(MAX_KEYS).mapNotNull(::parseKey).filter(SettingsAllowList::canRead)
+        wanted.groupBy { it.table }.forEach { (table, inTable) ->
+            val names = inTable.map { it.name }.toSet()
+            output(listOf(SETTINGS, "list", table.id), MAX_DUMP)?.lineSequence()?.forEach { line ->
+                val name = line.substringBefore('=')
+                if (name in names) line.substringAfter('=').takeIf { it != "null" }?.let { result.putString("${table.id}/$name", it) }
+            } ?: return Bundle.EMPTY
+        }
+        result.putBoolean(KEY_COMPLETE, true)
+        return result
+    }
+
+    private fun parseKey(text: String): SettingKey? {
+        val table = SettingsTable.entries.firstOrNull { it.id == text.substringBefore('/') } ?: return null
+        return SettingKey(table, text.substringAfter('/'))
+    }
+
+    override fun writeSetting(table: String?, name: String?, value: String?): Bundle {
+        val key = parseKey("$table/$name") ?: return rejected("tabla desconocida")
+        if (!SettingsAllowList.canWrite(key, value)) return rejected("ajuste no permitido")
+        return if (value == null) run(listOf(SETTINGS, "delete", key.table.id, key.name))
+        else run(listOf(SETTINGS, "put", key.table.id, key.name, value))
+    }
+
+    private fun output(argv: List<String>, limit: Int = MAX_OUTPUT): String? =
+        run(argv, limit = limit).takeIf { it.getInt(Op.KEY_EXIT) == 0 }?.getString(Op.KEY_OUT)
+
+    private fun run(argv: List<String>, timeoutSeconds: Long = TIMEOUT, limit: Int = MAX_OUTPUT): Bundle {
+        val process = try {
+            ProcessBuilder(argv).redirectErrorStream(true).start()
+        } catch (e: Exception) {
+            return rejected("no se pudo iniciar: ${e.message}")
+        }
+        val out = Drain(process.inputStream, limit)
+        if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+            process.destroyForcibly()
+            out.join(1_000)
+            return result(Op.EXIT_TIMEOUT, out.text)
+        }
+        out.join(2_000)
+        return result(process.exitValue(), out.text.trim())
+    }
+
+    /** Vacía la salida en su propio hilo para que una tubería llena no bloquee el proceso; guarda como mucho [limit]. */
+    private class Drain(stream: InputStream, limit: Int) {
+        @Volatile var text = ""
+            private set
+        private val worker = thread(name = "drain") {
+            val kept = StringBuilder()
+            // Al matar un proceso el flujo se cierra con IOException; sin capturarla caería todo el servicio.
+            runCatching {
+                val buffer = CharArray(8_192)
+                stream.bufferedReader().use { reader ->
+                    while (true) {
+                        val n = reader.read(buffer)
+                        if (n < 0) break
+                        val room = limit - kept.length
+                        if (room > 0) kept.append(buffer, 0, minOf(n, room))
+                    }
+                }
+            }
+            text = kept.toString()
+        }
+
+        fun join(millis: Long) = worker.join(millis)
+    }
+
+    private fun rejected(why: String) = result(Op.EXIT_REJECTED, why)
+    private fun result(exit: Int, out: String) = Bundle().apply {
+        putInt(Op.KEY_EXIT, exit)
+        putString(Op.KEY_OUT, out)
+    }
+
+    companion object {
+        const val KEY_COMPLETE = "complete"
+        private const val SELF = "com.julen.glaciar"
+        private const val AM = "/system/bin/am"
+        private const val PM = "/system/bin/pm"
+        private const val CMD = "/system/bin/cmd"
+        private const val SETTINGS = "/system/bin/settings"
+        private const val DUMPSYS = "/system/bin/dumpsys"
+        private const val TIMEOUT = 20L
+        private const val TRIM_TIMEOUT = 90L
+        private const val COMPILE_TIMEOUT = 120L
+        private const val MAX_USER = 10_000
+        private const val MAX_KEYS = 64
+        private const val MAX_OUTPUT = 64 * 1024
+        private const val MAX_DUMP = 2 * 1024 * 1024
+    }
+}

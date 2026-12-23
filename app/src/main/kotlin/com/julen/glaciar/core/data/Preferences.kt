@@ -1,0 +1,50 @@
+package com.julen.glaciar.core.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+private val Context.store by preferencesDataStore("glaciar")
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+data class Prefs(
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val livingBackground: Boolean = true,
+    val autoMaintenance: Boolean = false,
+    val unusedDays: Int = 30,
+    val lastUpdateCheck: Long = 0,
+)
+
+class Preferences(private val context: Context) {
+    private object K {
+        val theme = stringPreferencesKey("theme")
+        val living = booleanPreferencesKey("living_background")
+        val auto = booleanPreferencesKey("auto_maintenance")
+        val unusedDays = intPreferencesKey("unused_days")
+        val lastCheck = longPreferencesKey("last_update_check")
+    }
+
+    val flow: Flow<Prefs> = context.store.data.map { p ->
+        Prefs(
+            theme = ThemeMode.entries.firstOrNull { it.name == p[K.theme] } ?: ThemeMode.SYSTEM,
+            livingBackground = p[K.living] ?: true,
+            autoMaintenance = p[K.auto] ?: false,
+            unusedDays = p[K.unusedDays] ?: 30,
+            lastUpdateCheck = p[K.lastCheck] ?: 0,
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setTheme(value: ThemeMode) = context.store.edit { it[K.theme] = value.name }.let { }
+    suspend fun setLivingBackground(value: Boolean) = context.store.edit { it[K.living] = value }.let { }
+    suspend fun setAutoMaintenance(value: Boolean) = context.store.edit { it[K.auto] = value }.let { }
+    suspend fun setUnusedDays(value: Int) = context.store.edit { it[K.unusedDays] = value }.let { }
+    suspend fun setLastUpdateCheck(value: Long) = context.store.edit { it[K.lastCheck] = value }.let { }
+}

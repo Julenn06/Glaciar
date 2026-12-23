@@ -1,0 +1,59 @@
+package com.julen.glaciar.core.data
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import kotlinx.coroutines.flow.Flow
+
+/** Qué se hizo. El nombre se guarda en la base de datos: no renombrar. */
+enum class HistoryKind { CACHE, MEMORY, FILES, TWEAKS, COMPILE, COOLING, UNINSTALL, DISABLE, ENABLE, RESTRICT, SKIPPED }
+
+/** [bytes] y [count] son cantidades medidas después de actuar, nunca estimaciones. */
+@Entity(tableName = "history")
+data class HistoryEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val at: Long,
+    val kind: String,
+    val bytes: Long = 0,
+    val count: Int = 0,
+    val label: String? = null,
+    val automatic: Boolean = false,
+)
+
+/**
+ * Valor que tenía un ajuste antes de que Glaciar lo cambiara. [value] null = la clave no existía. [position] fija el
+ * orden: al deshacer se recorre al revés (el modo de DNS privado antes que su servidor).
+ */
+@Entity(tableName = "saved_setting", primaryKeys = ["scope", "keyTable", "name"])
+data class SavedSetting(val scope: String, val keyTable: String, val name: String, val value: String?, val position: Int)
+
+@Dao
+interface GlaciarDao {
+    @Insert suspend fun addHistory(entry: HistoryEntry)
+    @Query("SELECT * FROM history ORDER BY at DESC LIMIT 300") fun history(): Flow<List<HistoryEntry>>
+    @Query("SELECT COALESCE(SUM(bytes), 0) FROM history WHERE kind IN ('CACHE', 'FILES', 'UNINSTALL')") fun freedStorage(): Flow<Long>
+    @Query("DELETE FROM history") suspend fun clearHistory()
+
+    /** IGNORE: el primer valor guardado es el original; aplicar dos veces no debe machacarlo. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun saveOriginal(setting: SavedSetting)
+    @Query("SELECT * FROM saved_setting WHERE scope = :scope ORDER BY position") suspend fun saved(scope: String): List<SavedSetting>
+    @Query("SELECT DISTINCT scope FROM saved_setting") fun savedScopes(): Flow<List<String>>
+    @Query("DELETE FROM saved_setting WHERE scope = :scope") suspend fun forget(scope: String)
+}
+
+@Database(entities = [HistoryEntry::class, SavedSetting::class], version = 1, exportSchema = true)
+abstract class GlaciarDatabase : RoomDatabase() {
+    abstract fun dao(): GlaciarDao
+
+    companion object {
+        fun open(context: Context): GlaciarDatabase =
+            Room.databaseBuilder(context, GlaciarDatabase::class.java, "glaciar.db").build()
+    }
+}

@@ -1,7 +1,7 @@
 # Estado del proyecto
 
-**Fase:** versión pública 0.5.0. Funciona de principio a fin en emulador. En el Xiaomi 17 Ultra solo está comprobada la
-lectura de la 0.1.1.
+**Fase:** versión pública 0.5.0. Funciona de principio a fin en emulador. En el Xiaomi 17 Ultra está comprobada la
+lectura de datos de la 0.5.0, no los cambios que hace la app.
 
 ## Verificado (emulador Android 17, Shizuku 13.6.0, versión firmada con R8)
 - 64 pruebas de dominio sin fallos y lint sin avisos.
@@ -17,14 +17,17 @@ lectura de la 0.1.1.
   (avisa, y respeta un DNS puesto a mano).
 - Prueba de esfuerzo completa, cortada, con batería a 45,5 °C y con calor grave simulados. Al salir no quedan hilos.
 
-## Verificado en el Xiaomi 17 Ultra (informe de Compatibilidad de la 0.1.1, Android 17, OS4.0.4.0)
+## Verificado en el Xiaomi 17 Ultra (informe de Compatibilidad de la 0.5.0, Android 17, OS4.0.4.0)
 - Instalación, Shizuku y lectura de cachés.
 - Los cuatro sensores: batería, carcasa, procesador y gráfica.
 - Las tres claves de refresco (`peak_`, `miui_` y `user_refresh_rate`) y todos los ajustes, incluidos los de HyperOS.
+- Batería: potencia, ciclos, consumo por app y capacidad (dos lecturas separadas difieren un 1,6 %).
+- Segundo plano: listas de apps sin ahorro y con autoarranque (operación 10008 de HyperOS).
+- `cmd game` responde. No prueba que HyperOS respete los perfiles.
 
 ## Sin verificar
-- En el Xiaomi: que el modo frío baje de verdad a 60 Hz y restaure 120, la fluidez a 120 Hz y todo lo nuevo desde la 0.2.0
-  (autoarranque de HyperOS, capacidad de la batería, perfiles de juego, prueba de esfuerzo con calor real).
+- En el Xiaomi: que el modo frío baje de verdad a 60 Hz y restaure 120, la fluidez a 120 Hz, que quitar el
+  autoarranque surta efecto, que los juegos respeten su perfil y la prueba de esfuerzo con calor real.
 - DNS cifrado contra servidores públicos: la red de pruebas bloquea el puerto 853. El cliente sí está probado contra un
   servidor TLS local, también con un certificado ajeno.
 - VPN permanente, pago por contacto y gestor de contraseñas como papeles activos (autorrelleno sí está probado).

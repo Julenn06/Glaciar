@@ -1,6 +1,7 @@
 # Próximos pasos
 
-1. Validar en el Xiaomi 17 Ultra el modo frío, la fluidez a 120 Hz y las herramientas de la 0.2.0 a la 0.5.0.
+1. Validar en el Xiaomi 17 Ultra lo que cambia cosas: modo frío, quitar autoarranque, perfiles de juego y prueba de
+   esfuerzo. También la fluidez a 120 Hz. La lectura de datos ya está confirmada con la 0.5.0.
 2. Pruebas instrumentadas del módulo `app` (hoy solo tiene pruebas el dominio).
 3. Medir en el móvil real si un perfil de arranque propio aporta algo. En el emulador, alternando versiones, no: 1106 ms
    sin él y 1114 ms con él (medianas de 10 arranques). Por eso no se incluye.

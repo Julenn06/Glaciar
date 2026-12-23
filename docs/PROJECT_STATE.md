@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-**Fase:** versión pública 0.1.1. Funciona de principio a fin en emulador; falta validarla en el móvil real.
+**Fase:** versión pública 0.1.1. Funciona de principio a fin en emulador; en el Xiaomi 17 Ultra está comprobada la lectura.
 
 ## Verificado (emulador Android 17, Shizuku 13.6.0, versión firmada con R8)
 - 27 pruebas de dominio y lint sin avisos.
@@ -11,8 +11,13 @@
   el proceso muerto mediante la tarea de rescate. Baldosa rápida con y sin Shizuku.
 - Mantenimiento automático ejecutado por el sistema, con notificación e historial.
 
+## Verificado en el Xiaomi 17 Ultra (informe de Compatibilidad, Android 17, OS4.0.4.0)
+- Instalación, Shizuku y lectura de cachés.
+- Los cuatro sensores: batería, carcasa, procesador y gráfica.
+- Las tres claves de refresco (`peak_`, `miui_` y `user_refresh_rate`) y todos los ajustes, incluidos los de HyperOS.
+
 ## Sin verificar
-- Todo lo específico del Xiaomi 17 Ultra: sensores reales, claves de HyperOS y fluidez a 120 Hz.
+- En el Xiaomi: que el modo frío baje de verdad a 60 Hz y restaure 120, y la fluidez de la interfaz a 120 Hz.
 - VPN permanente, pago por contacto y gestor de contraseñas como papeles activos (autorrelleno sí está probado).
 
 ## Decisiones

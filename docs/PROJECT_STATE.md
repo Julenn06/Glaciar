@@ -5,6 +5,8 @@
 ## Verificado (emulador Android 17, Shizuku 13.6.0, versión firmada con R8)
 - 27 pruebas de dominio y lint sin avisos.
 - Puesta a punto, cachés, memoria, archivos y duplicados: contrastados con `pm`, `appops`, `settings` y `ls`.
+- Actualizador: de la 0.1.0 publicada a la 0.1.1 desde la propia app, también tras descartar el aviso de Android.
+- Un clon limpio del repositorio compila, pasa las pruebas y lint.
 - Modo frío: 60 Hz y ahorro de batería, y restauración exacta (incluso `120.00001`) al apagarlo, al reabrir la app y con
   el proceso muerto mediante la tarea de rescate. Baldosa rápida con y sin Shizuku.
 - Mantenimiento automático ejecutado por el sistema, con notificación e historial.

@@ -24,7 +24,9 @@ import com.julen.glaciar.core.system.CoolingController
 import com.julen.glaciar.core.system.DeviceMonitor
 import com.julen.glaciar.core.system.FilesRepository
 import com.julen.glaciar.core.system.Optimizer
+import com.julen.glaciar.core.system.PhotosRepository
 import com.julen.glaciar.core.system.SettingsWriter
+import com.julen.glaciar.core.system.StorageRepository
 import com.julen.glaciar.core.system.TweaksRepository
 import com.julen.glaciar.core.update.Updater
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -55,6 +57,8 @@ class AppContainer(context: Context) {
     val battery by lazy { BatteryRepository(context, privileged, io) }
     val background by lazy { BackgroundRepository(privileged, dao) }
     val files by lazy { FilesRepository(context, dao, io) }
+    val photos by lazy { PhotosRepository(context, dao, io) }
+    val storage by lazy { StorageRepository(context, privileged, dao, io) }
     private val writer by lazy { SettingsWriter(privileged, dao) }
     val tweaks by lazy { TweaksRepository(privileged, writer, dao) }
     val cooling by lazy { CoolingController(context, privileged, writer, cleaner, monitor, dao) }

@@ -7,11 +7,19 @@ import com.julen.glaciar.domain.BatteryStatsParser
 import com.julen.glaciar.domain.DexoptParser
 import com.julen.glaciar.domain.PackageNames
 import com.julen.glaciar.domain.ProtectedPackages
+import com.julen.glaciar.domain.ResidueRules
 import com.julen.glaciar.domain.SettingKey
 import com.julen.glaciar.domain.SettingsAllowList
 import com.julen.glaciar.domain.SettingsTable
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
@@ -35,6 +43,11 @@ object Op {
     const val AUTOSTART_OFF = 13
     const val AUTOSTART_ON = 14
 
+    /** Borrar lo que dejó en Android/ una app que ya no está instalada. */
+    const val DELETE_DATA_LEFTOVER = 15
+    const val DELETE_OBB_LEFTOVER = 16
+    const val DELETE_MEDIA_LEFTOVER = 17
+
     const val TRIM_CACHES = 100
     const val POWER_SAVE_ON = 101
     const val POWER_SAVE_OFF = 102
@@ -46,6 +59,7 @@ object Op {
     const val READ_BATTERY = 204
     const val READ_DOZE_EXEMPT = 205
     const val READ_AUTOSTART = 206
+    const val READ_LEFTOVERS = 207
 
     const val KEY_EXIT = "exit"
     const val KEY_OUT = "out"
@@ -70,7 +84,8 @@ class PrivilegedService : IPrivilegedService.Stub() {
         // Defensa en profundidad: la app ya lo comprueba, pero este proceso no se fía de ella.
         when (operation) {
             Op.GRANT_USAGE_ACCESS, Op.GRANT_ALL_FILES -> if (!self) return rejected("solo para la propia app")
-            Op.CLOSE_BACKGROUND, Op.FORCE_STOP, Op.DISABLE, Op.UNINSTALL, Op.RESTRICT_BACKGROUND, Op.DOZE_OPTIMIZE, Op.AUTOSTART_OFF ->
+            Op.CLOSE_BACKGROUND, Op.FORCE_STOP, Op.DISABLE, Op.UNINSTALL, Op.RESTRICT_BACKGROUND, Op.DOZE_OPTIMIZE, Op.AUTOSTART_OFF,
+            Op.DELETE_DATA_LEFTOVER, Op.DELETE_OBB_LEFTOVER, Op.DELETE_MEDIA_LEFTOVER ->
                 if (ProtectedPackages.isProtected(pkg)) return rejected("paquete protegido")
         }
         val user = userId.toString()
@@ -86,6 +101,9 @@ class PrivilegedService : IPrivilegedService.Stub() {
             Op.DOZE_EXEMPT -> run(listOf(CMD, "deviceidle", "whitelist", "+$pkg"))
             Op.AUTOSTART_OFF -> appOp(user, pkg, AutostartParser.OP, "ignore")
             Op.AUTOSTART_ON -> appOp(user, pkg, AutostartParser.OP, "allow")
+            Op.DELETE_DATA_LEFTOVER -> deleteLeftover("data", pkg, userId)
+            Op.DELETE_OBB_LEFTOVER -> deleteLeftover("obb", pkg, userId)
+            Op.DELETE_MEDIA_LEFTOVER -> deleteLeftover("media", pkg, userId)
             Op.COMPILE -> run(listOf(CMD, "package", "compile", "-m", "speed-profile", "--full", pkg), COMPILE_TIMEOUT)
             Op.GRANT_USAGE_ACCESS -> appOp(user, pkg, "GET_USAGE_STATS", "allow")
             Op.GRANT_ALL_FILES -> appOp(user, pkg, "MANAGE_EXTERNAL_STORAGE", "allow")
@@ -116,7 +134,57 @@ class PrivilegedService : IPrivilegedService.Stub() {
         Op.READ_DOZE_EXEMPT -> output(listOf(CMD, "deviceidle", "whitelist"))
         // En Android puro la operación no existe: se devuelve el error tal cual para distinguirlo de una lista vacía.
         Op.READ_AUTOSTART -> run(listOf(CMD, "appops", "query-op", AutostartParser.OP, "allow")).getString(Op.KEY_OUT)
+        Op.READ_LEFTOVERS -> leftovers()
         else -> null
+    }
+
+    /** Todo paquete que Android conoce, en minúsculas y también los de otros usuarios y los archivados. Null si la lista no es fiable. */
+    private fun knownPackages(): Set<String>? =
+        output(listOf(PM, "list", "packages", "-u"), MAX_DUMP)?.lineSequence()?.map { it.trim().removePrefix("package:").lowercase() }?.toSet()?.takeIf { "android" in it }
+
+    /** `área paquete bytes` de cada carpeta sin dueño. Si una zona existe y no se puede leer, null: no es lo mismo que vacía. */
+    private fun leftovers(): String? {
+        val known = knownPackages() ?: return null
+        return buildString {
+            for (area in ResidueRules.AREAS) {
+                val dir = File("$SHARED/$area")
+                if (isGone(dir)) continue
+                for (pkg in dir.list() ?: return null) if (pkg.lowercase() !in known && ResidueRules.canDelete(area, pkg)) {
+                    append(area).append(' ').append(pkg).append(' ').append(sizeOf(File(dir, pkg))).append('\n')
+                }
+            }
+        }
+    }
+
+    /** A diferencia de `!exists()`, no confunde un error de lectura con que ya no esté. */
+    private fun isGone(file: File): Boolean = Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS)
+
+    private fun sizeOf(dir: File): Long {
+        var total = 0L
+        visit(dir) { path, attrs -> if (attrs != null) total += attrs.size() }
+        return total
+    }
+
+    /** Vuelve a mirar si la app está instalada justo antes de borrar: puede haberse reinstalado desde que se hizo la lista. */
+    private fun deleteLeftover(area: String, pkg: String, userId: Int): Bundle {
+        if (userId != 0) return rejected("solo para el usuario principal")
+        if (!ResidueRules.canDelete(area, pkg)) return rejected("carpeta protegida")
+        val known = knownPackages() ?: return rejected("no se pudo leer la lista de apps")
+        if (pkg.lowercase() in known) return rejected("la app está instalada")
+        val dir = File("$SHARED/$area/$pkg")
+        if (isGone(dir)) return rejected("la carpeta ya no existía")
+        visit(dir) { path, _ -> runCatching { Files.delete(path) } }
+        return result(if (isGone(dir)) 0 else 1, "")
+    }
+
+    /** Recorre de dentro afuera sin seguir enlaces, que podrían llevar a otra carpeta. Atributos null = carpeta. */
+    private fun visit(dir: File, action: (Path, BasicFileAttributes?) -> Unit) {
+        if (!dir.exists()) return
+        Files.walkFileTree(dir.toPath(), object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attrs: BasicFileAttributes) = FileVisitResult.CONTINUE.also { action(file, attrs) }
+            override fun visitFileFailed(file: Path, exc: IOException) = FileVisitResult.CONTINUE
+            override fun postVisitDirectory(folder: Path, exc: IOException?) = FileVisitResult.CONTINUE.also { action(folder, null) }
+        })
     }
 
     /** `uid rssAnon` de cada proceso de app: la RAM que solo le pertenece a él. */
@@ -223,6 +291,7 @@ class PrivilegedService : IPrivilegedService.Stub() {
         private const val CMD = "/system/bin/cmd"
         private const val SETTINGS = "/system/bin/settings"
         private const val DUMPSYS = "/system/bin/dumpsys"
+        private const val SHARED = "/storage/emulated/0/Android"
         private const val TIMEOUT = 20L
         private const val TRIM_TIMEOUT = 90L
         private const val COMPILE_TIMEOUT = 120L

@@ -195,6 +195,8 @@ private fun entryText(e: HistoryEntry): String {
         HistoryKind.DISABLE -> stringResource(R.string.app_disabled, label)
         HistoryKind.ENABLE -> stringResource(R.string.app_enabled, label)
         HistoryKind.RESTRICT -> stringResource(R.string.app_restricted, label)
+        HistoryKind.PHOTOS -> pluralStringResource(R.plurals.photos_trashed, e.count, e.count, bytes(e.bytes))
+        HistoryKind.LEFTOVERS -> pluralStringResource(R.plurals.leftovers_result, e.count, e.count, bytes(e.bytes))
         HistoryKind.DOZE -> stringResource(R.string.doze_off_done, label)
         HistoryKind.AUTOSTART -> stringResource(R.string.autostart_off_done, label)
         HistoryKind.SKIPPED -> stringResource(R.string.history_skipped)

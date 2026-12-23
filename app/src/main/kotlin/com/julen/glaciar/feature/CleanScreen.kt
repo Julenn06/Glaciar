@@ -1,8 +1,5 @@
 package com.julen.glaciar.feature
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,17 +12,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,15 +32,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julen.glaciar.AppContainer
 import com.julen.glaciar.R
-import com.julen.glaciar.core.shizuku.Op
 import com.julen.glaciar.core.system.CleanResult
 import com.julen.glaciar.core.system.FileScan
 import com.julen.glaciar.domain.AppInfo
@@ -175,11 +170,9 @@ fun CleanScreen(container: AppContainer) {
     val stats by container.monitor.stats.collectAsStateWithLifecycle()
     val access = rememberAccess(container)
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var section by rememberSaveable { mutableIntStateOf(0) }
-    var filesAccess by remember { mutableStateOf(container.files.hasAccess) }
+    val filesAccess = rememberFilesAccess(container)
     var confirmDelete by remember { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { filesAccess = container.files.hasAccess }
     WhenVisible(access) { vm.refresh() }
 
     LazyColumn(contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -189,14 +182,7 @@ fun CleanScreen(container: AppContainer) {
         }
         when {
             section == 2 -> files(
-                state, filesAccess, vm, container.privileged.isReady,
-                onGrant = {
-                    scope.launch {
-                        if (container.privileged.isReady) container.privileged.onPackage(Op.GRANT_ALL_FILES, context.packageName)
-                        filesAccess = container.files.hasAccess
-                        if (!filesAccess) context.open(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", context.packageName, null)))
-                    }
-                },
+                state, container, filesAccess, vm,
                 onDelete = { confirmDelete = true },
             )
             access != Access.READY -> item("access") { AccessCard(container, access) }
@@ -266,19 +252,8 @@ private fun LazyListScope.memory(state: CleanState, vm: CleanViewModel, containe
     }
 }
 
-private fun LazyListScope.files(state: CleanState, hasAccess: Boolean, vm: CleanViewModel, shizuku: Boolean, onGrant: () -> Unit, onDelete: () -> Unit) {
-    if (!hasAccess) {
-        item("filesAccess") {
-            Panel {
-                Text(stringResource(R.string.files_access_title), style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(6.dp))
-                Hint(stringResource(R.string.files_access_text))
-                Spacer(Modifier.height(16.dp))
-                GlassButton(stringResource(if (shizuku) R.string.access_usage_action else R.string.open_settings), onGrant)
-            }
-        }
-        return
-    }
+private fun LazyListScope.files(state: CleanState, container: AppContainer, access: MutableState<Boolean>, vm: CleanViewModel, onDelete: () -> Unit) {
+    if (!access.value) { item("filesAccess") { FilesAccessCard(container, access) }; return }
     val scan = state.scan
     item("filesHero") {
         Panel {
@@ -324,6 +299,7 @@ private val JunkKind.title get() = when (this) {
     JunkKind.TEMPORARY -> R.string.junk_temporary
     JunkKind.LARGE -> R.string.junk_large
     JunkKind.DUPLICATE -> R.string.junk_duplicate
+    JunkKind.TRASHED -> R.string.junk_trashed
 }
 
 private val JunkKind.icon get() = when (this) {
@@ -331,4 +307,5 @@ private val JunkKind.icon get() = when (this) {
     JunkKind.TEMPORARY -> Icons.Rounded.Description
     JunkKind.LARGE -> Icons.Rounded.Movie
     JunkKind.DUPLICATE -> Icons.Rounded.ContentCopy
+    JunkKind.TRASHED -> Icons.Rounded.Delete
 }

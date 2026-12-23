@@ -14,3 +14,12 @@
 - Sin telemetría. El único tráfico es a `api.github.com` y a la descarga de la release.
 - La clave de firma vive fuera del repositorio. SHA-256 del certificado:
   `83668f394d4e6ef54cffdcfcbf47eeefafc361f2fd0a953f4ccf3bd1cf199773`
+
+## Borrado de archivos (0.3.0)
+- **Fotos:** nunca se borran, van a la papelera de Android. Justo antes de enviar se relee la galería: si la foto que se iba a conservar ya no existe, las demás de su grupo no se envían (`SimilarPhotos.sendable`).
+- **Fotos parecidas:** cada una se compara con la que se conserva, no con su vecina; una cadena de parecidos no junta fotos distintas. Las imágenes casi lisas no tienen huella.
+- **Duplicados:** lo que ya está en una papelera no cuenta como copia. El original se comprueba antes de cada borrado.
+- **Copias de seguridad de chats:** `Databases` y `Backups` de WhatsApp no se ofrecen ni se pueden borrar por ninguna vía, tampoco como resto de una app desinstalada.
+- **Restos de apps:** el proceso privilegiado comprueba otra vez que la app no está instalada, para ningún usuario y sin distinguir mayúsculas. Si no puede leer la lista de apps, no borra. No sigue enlaces.
+- **Cifras:** solo cuenta como borrado lo que el sistema confirma que ya no está; un error de lectura no equivale a «vacío».
+- **FileProvider:** no exportado; abre un único archivo en otra app, con permiso de solo lectura.

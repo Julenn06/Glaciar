@@ -21,6 +21,10 @@ normal y resplandor alpino si se calienta.
 | Mejoras | Ajustes recomendados | Los aplica, los comprueba y se pueden deshacer uno a uno |
 | | Acelerar la apertura de apps | Compila las apps que usas según su perfil (`speed-profile`) |
 | Herramientas | Batería | Salud estimada, ciclos, vatios en directo, consumo por app y cuánto descansa el móvil |
+| | Mapa de archivos | Qué ocupa el espacio por tipo y carpeta a carpeta |
+| | Fotos repetidas | Tomas casi iguales y capturas viejas, a la papelera y recuperables durante 30 días |
+| | WhatsApp | Vídeos, fotos, audios y estados por antigüedad; nunca mensajes ni copias de seguridad |
+| | Restos de apps | Carpetas de apps ya desinstaladas y carpetas vacías |
 | | Segundo plano | Apps que se saltan el ahorro de batería, autoarranque de HyperOS y apps limitadas |
 | Ajustes | Compatibilidad | Comprueba qué funciona de verdad en tu móvil y permite copiar un informe sin datos personales |
 | | Buscar actualizaciones | Consulta las releases de este repositorio, verifica el hash y la firma, e instala |

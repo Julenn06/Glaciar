@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +32,10 @@ import com.julen.glaciar.ui.glass.Panel
 /** El nombre se guarda en la pila de navegación: no renombrar. */
 enum class Tool(val icon: ImageVector, @StringRes val title: Int, @StringRes val text: Int) {
     BATTERY(Icons.Rounded.BatteryChargingFull, R.string.tool_battery, R.string.tool_battery_text),
+    STORAGE(Icons.Rounded.DonutLarge, R.string.tool_storage, R.string.tool_storage_text),
+    PHOTOS(Icons.Rounded.PhotoLibrary, R.string.tool_photos, R.string.tool_photos_text),
+    CHATS(Icons.Rounded.Forum, R.string.tool_chats, R.string.tool_chats_text),
+    LEFTOVERS(Icons.Rounded.FolderOff, R.string.tool_leftovers, R.string.tool_leftovers_text),
     BACKGROUND(Icons.Rounded.Bedtime, R.string.tool_background, R.string.tool_background_text),
 }
 
@@ -54,5 +62,9 @@ fun ToolGrid(onOpen: (Tool) -> Unit) {
 @Composable
 fun ToolScreen(tool: Tool, container: AppContainer, onBack: () -> Unit) = when (tool) {
     Tool.BATTERY -> BatteryScreen(container, onBack)
+    Tool.STORAGE -> StorageScreen(container, onBack)
+    Tool.PHOTOS -> PhotosScreen(container, onBack)
+    Tool.CHATS -> ChatsScreen(container, onBack)
+    Tool.LEFTOVERS -> LeftoversScreen(container, onBack)
     Tool.BACKGROUND -> BackgroundScreen(container, onBack)
 }

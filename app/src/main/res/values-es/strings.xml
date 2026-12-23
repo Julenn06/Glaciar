@@ -93,6 +93,70 @@
     <string name="autostart_on_done">%1$s puede arrancar sola</string>
     <string name="app_stopped">%1$s detenida</string>
     <string name="action_stop">Detener</string>
+    <string name="tool_storage">Mapa de archivos</string>
+    <string name="tool_storage_text">Qué ocupa el espacio, carpeta a carpeta</string>
+    <string name="tool_photos">Fotos repetidas</string>
+    <string name="tool_photos_text">Tomas casi iguales y capturas viejas</string>
+    <string name="tool_chats">WhatsApp</string>
+    <string name="tool_chats_text">Vídeos, fotos y audios que se acumulan</string>
+    <string name="tool_leftovers">Restos de apps</string>
+    <string name="tool_leftovers_text">Carpetas de apps que ya desinstalaste</string>
+    <string name="storage_used">Ocupado de %1$s</string>
+    <string name="storage_folders">Tus carpetas</string>
+    <string name="category_apps">Apps y sus datos</string>
+    <string name="category_photos">Fotos</string>
+    <string name="category_videos">Vídeos</string>
+    <string name="category_audio">Música y audio</string>
+    <string name="category_documents">Documentos</string>
+    <string name="category_installers">Instaladores</string>
+    <string name="category_archives">Comprimidos</string>
+    <string name="category_other">Otros archivos</string>
+    <string name="category_system">Sistema y otros</string>
+    <string name="file_failed">No se ha podido borrar: el archivo ha cambiado o ya no está</string>
+    <string name="file_owned">Es de una app o de una copia de seguridad: bórralo desde su app para no perder nada.</string>
+    <string name="photos_similar">Parecidas</string>
+    <string name="photos_screenshots">Capturas</string>
+    <string name="photos_comparing">Comparando %1$d de %2$d</string>
+    <string name="photos_similar_text">Fotos casi iguales hechas con pocos minutos de diferencia. La primera es la de más resolución. Mantén pulsada una para verla.</string>
+    <string name="photos_screenshots_text">De la más antigua a la más nueva. Mantén pulsada una para verla.</string>
+    <string name="photos_select_rest">Marcar todas menos la mejor</string>
+    <string name="photos_select_old">Marcar las de hace más de 30 días</string>
+    <string name="photos_select_none">Desmarcar todas</string>
+    <string name="photos_restore">Recuperarlas</string>
+    <string name="photos_best">Mejor</string>
+    <string name="chats_all">Todo</string>
+    <string name="chats_month">+30 días</string>
+    <string name="chats_half_year">+6 meses</string>
+    <string name="chats_total">Archivos recibidos y enviados</string>
+    <string name="chats_text">Elige qué borrar. Tus mensajes y tus copias de seguridad no se tocan.</string>
+    <string name="chats_empty">No hay archivos de WhatsApp en este móvil.</string>
+    <string name="chats_confirm">Liberarás %1$s. Dejarán de verse en los chats y puede que no puedas volver a descargarlos.</string>
+    <string name="chats_voice">Notas de voz</string>
+    <string name="chats_gifs">GIF</string>
+    <string name="chats_stickers">Pegatinas</string>
+    <string name="chats_statuses">Estados ya vistos</string>
+    <string name="leftovers_total">Carpetas sin app</string>
+    <string name="leftovers_text">Elige qué borrar. Glaciar vuelve a comprobar que la app no está instalada justo antes.</string>
+    <string name="leftovers_empty">No hay restos: todas las carpetas tienen su app.</string>
+    <string name="leftovers_failed">No se ha podido leer la lista de carpetas.</string>
+    <string name="leftovers_partial">Alguna no se ha borrado: puede que su app se haya vuelto a instalar.</string>
+    <string name="leftovers_data">Datos guardados</string>
+    <string name="leftovers_obb">Contenido de juego</string>
+    <string name="leftovers_media">Puede tener fotos, audios o copias de seguridad</string>
+    <string name="leftovers_confirm">Liberarás %1$s. No se puede deshacer.</string>
+    <string name="leftovers_confirm_media">Liberarás %1$s. Alguna carpeta puede tener fotos, audios o copias de seguridad de chats. No se puede deshacer.</string>
+    <string name="empty_folders">Carpetas vacías</string>
+    <string name="empty_folders_text">No ocupan espacio: borrarlas solo ordena tus archivos.</string>
+    <string name="empty_folders_action">Borrar carpetas vacías</string>
+    <string name="junk_trashed">Ya en la papelera</string>
+    <string name="measuring">Midiendo…</string>
+    <string name="no_data">Sin datos</string>
+    <string name="photos_failed">No se han podido leer las fotos</string>
+    <string name="photos_changed">Algo ha cambiado en la galería: revisa lo marcado antes de enviarlo.</string>
+    <string name="photos_confirm">Podrás recuperarlas durante 30 días. Después Android las borra del todo.</string>
+    <string name="photos_confirm_action">Enviar</string>
+    <string name="storage_failed">No se ha podido recorrer el almacenamiento</string>
+    <string name="category_apps_system">Apps, sistema y otros</string>
     <string name="open_settings">Abrir ajustes</string>
     <string name="degrees">%1$.1f °C</string>
     <string name="percent">%1$.1f %%</string>
@@ -301,6 +365,56 @@
     <string name="channel_cooling">Modo frío</string>
     <string name="channel_maintenance">Mantenimiento automático</string>
     <string name="maintenance_done">Mantenimiento hecho</string>
+    <plurals name="photos_confirm_title">
+        <item quantity="one">¿Enviar %1$d foto a la papelera?</item>
+        <item quantity="many">¿Enviar %1$d fotos a la papelera?</item>
+        <item quantity="other">¿Enviar %1$d fotos a la papelera?</item>
+    </plurals>
+    <plurals name="files_count">
+        <item quantity="one">%1$d archivo</item>
+        <item quantity="many">%1$d archivos</item>
+        <item quantity="other">%1$d archivos</item>
+    </plurals>
+    <plurals name="photos_groups">
+        <item quantity="one">%1$d grupo de fotos parecidas</item>
+        <item quantity="many">%1$d grupos de fotos parecidas</item>
+        <item quantity="other">%1$d grupos de fotos parecidas</item>
+    </plurals>
+    <plurals name="photos_captures">
+        <item quantity="one">%1$d captura · %2$s</item>
+        <item quantity="many">%1$d capturas · %2$s</item>
+        <item quantity="other">%1$d capturas · %2$s</item>
+    </plurals>
+    <plurals name="photos_trash">
+        <item quantity="one">Enviar %1$d a la papelera · %2$s</item>
+        <item quantity="many">Enviar %1$d a la papelera · %2$s</item>
+        <item quantity="other">Enviar %1$d a la papelera · %2$s</item>
+    </plurals>
+    <plurals name="photos_trashed">
+        <item quantity="one">%1$d foto en la papelera. Android la borra a los 30 días y entonces se liberan %2$s</item>
+        <item quantity="many">%1$d fotos en la papelera. Android las borra a los 30 días y entonces se liberan %2$s</item>
+        <item quantity="other">%1$d fotos en la papelera. Android las borra a los 30 días y entonces se liberan %2$s</item>
+    </plurals>
+    <plurals name="leftovers_confirm_title">
+        <item quantity="one">¿Borrar %1$d carpeta?</item>
+        <item quantity="many">¿Borrar %1$d carpetas?</item>
+        <item quantity="other">¿Borrar %1$d carpetas?</item>
+    </plurals>
+    <plurals name="leftovers_result">
+        <item quantity="one">%1$d carpeta borrada · %2$s libres</item>
+        <item quantity="many">%1$d carpetas borradas · %2$s libres</item>
+        <item quantity="other">%1$d carpetas borradas · %2$s libres</item>
+    </plurals>
+    <plurals name="empty_folders_count">
+        <item quantity="one">%1$d carpeta vacía</item>
+        <item quantity="many">%1$d carpetas vacías</item>
+        <item quantity="other">%1$d carpetas vacías</item>
+    </plurals>
+    <plurals name="empty_folders_result">
+        <item quantity="one">%1$d carpeta borrada</item>
+        <item quantity="many">%1$d carpetas borradas</item>
+        <item quantity="other">%1$d carpetas borradas</item>
+    </plurals>
     <plurals name="apps_count">
         <item quantity="one">%1$d app</item>
         <item quantity="many">%1$d apps</item>

@@ -94,6 +94,70 @@
     <string name="autostart_on_done">%1$s can start on its own</string>
     <string name="app_stopped">%1$s stopped</string>
     <string name="action_stop">Stop</string>
+    <string name="tool_storage">File map</string>
+    <string name="tool_storage_text">What takes up space, folder by folder</string>
+    <string name="tool_photos">Repeated photos</string>
+    <string name="tool_photos_text">Near-identical shots and old screenshots</string>
+    <string name="tool_chats">WhatsApp</string>
+    <string name="tool_chats_text">Videos, photos and audio that pile up</string>
+    <string name="tool_leftovers">App leftovers</string>
+    <string name="tool_leftovers_text">Folders of apps you already uninstalled</string>
+    <string name="storage_used">Used out of %1$s</string>
+    <string name="storage_folders">Your folders</string>
+    <string name="category_apps">Apps and their data</string>
+    <string name="category_photos">Photos</string>
+    <string name="category_videos">Videos</string>
+    <string name="category_audio">Music and audio</string>
+    <string name="category_documents">Documents</string>
+    <string name="category_installers">Installers</string>
+    <string name="category_archives">Archives</string>
+    <string name="category_other">Other files</string>
+    <string name="category_system">System and other</string>
+    <string name="file_failed">Could not delete it: the file has changed or is gone</string>
+    <string name="file_owned">It belongs to an app or a backup: delete it from its app so nothing is lost.</string>
+    <string name="photos_similar">Similar</string>
+    <string name="photos_screenshots">Screenshots</string>
+    <string name="photos_comparing">Comparing %1$d of %2$d</string>
+    <string name="photos_similar_text">Near-identical photos taken a few minutes apart. The first has the highest resolution. Hold one to view it.</string>
+    <string name="photos_screenshots_text">Oldest to newest. Hold one to view it.</string>
+    <string name="photos_select_rest">Select all but the best</string>
+    <string name="photos_select_old">Select those older than 30 days</string>
+    <string name="photos_select_none">Clear selection</string>
+    <string name="photos_restore">Restore them</string>
+    <string name="photos_best">Best</string>
+    <string name="chats_all">All</string>
+    <string name="chats_month">30+ days</string>
+    <string name="chats_half_year">6+ months</string>
+    <string name="chats_total">Files received and sent</string>
+    <string name="chats_text">Choose what to delete. Your messages and backups are not touched.</string>
+    <string name="chats_empty">There are no WhatsApp files on this phone.</string>
+    <string name="chats_confirm">You will free %1$s. They will no longer show in chats and you may not be able to download them again.</string>
+    <string name="chats_voice">Voice notes</string>
+    <string name="chats_gifs">GIFs</string>
+    <string name="chats_stickers">Stickers</string>
+    <string name="chats_statuses">Viewed statuses</string>
+    <string name="leftovers_total">Folders without an app</string>
+    <string name="leftovers_text">Choose what to delete. Glaciar checks again that the app is not installed right before.</string>
+    <string name="leftovers_empty">No leftovers: every folder has its app.</string>
+    <string name="leftovers_failed">The list of folders could not be read.</string>
+    <string name="leftovers_partial">Some were not deleted: their app may have been installed again.</string>
+    <string name="leftovers_data">Saved data</string>
+    <string name="leftovers_obb">Game content</string>
+    <string name="leftovers_media">May hold photos, audio or backups</string>
+    <string name="leftovers_confirm">You will free %1$s. This cannot be undone.</string>
+    <string name="leftovers_confirm_media">You will free %1$s. Some folder may hold photos, audio or chat backups. This cannot be undone.</string>
+    <string name="empty_folders">Empty folders</string>
+    <string name="empty_folders_text">They take no space: deleting them only tidies your files.</string>
+    <string name="empty_folders_action">Delete empty folders</string>
+    <string name="junk_trashed">Already in the trash</string>
+    <string name="measuring">Measuring…</string>
+    <string name="no_data">No data</string>
+    <string name="photos_failed">The photos could not be read</string>
+    <string name="photos_changed">Something changed in the gallery: check the selection before sending it.</string>
+    <string name="photos_confirm">You can restore them for 30 days. After that Android deletes them for good.</string>
+    <string name="photos_confirm_action">Send</string>
+    <string name="storage_failed">The storage could not be read</string>
+    <string name="category_apps_system">Apps, system and other</string>
     <string name="open_settings">Open settings</string>
     <string name="degrees">%1$.1f °C</string>
     <string name="percent">%1$.1f%%</string>
@@ -302,6 +366,46 @@
     <string name="channel_cooling">Cool mode</string>
     <string name="channel_maintenance">Automatic maintenance</string>
     <string name="maintenance_done">Maintenance done</string>
+    <plurals name="photos_confirm_title">
+        <item quantity="one">Move %1$d photo to the trash?</item>
+        <item quantity="other">Move %1$d photos to the trash?</item>
+    </plurals>
+    <plurals name="files_count">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <plurals name="photos_groups">
+        <item quantity="one">%1$d group of similar photos</item>
+        <item quantity="other">%1$d groups of similar photos</item>
+    </plurals>
+    <plurals name="photos_captures">
+        <item quantity="one">%1$d screenshot · %2$s</item>
+        <item quantity="other">%1$d screenshots · %2$s</item>
+    </plurals>
+    <plurals name="photos_trash">
+        <item quantity="one">Move %1$d to trash · %2$s</item>
+        <item quantity="other">Move %1$d to trash · %2$s</item>
+    </plurals>
+    <plurals name="photos_trashed">
+        <item quantity="one">%1$d photo in the trash. Android deletes it after 30 days, freeing %2$s</item>
+        <item quantity="other">%1$d photos in the trash. Android deletes them after 30 days, freeing %2$s</item>
+    </plurals>
+    <plurals name="leftovers_confirm_title">
+        <item quantity="one">Delete %1$d folder?</item>
+        <item quantity="other">Delete %1$d folders?</item>
+    </plurals>
+    <plurals name="leftovers_result">
+        <item quantity="one">%1$d folder deleted · %2$s freed</item>
+        <item quantity="other">%1$d folders deleted · %2$s freed</item>
+    </plurals>
+    <plurals name="empty_folders_count">
+        <item quantity="one">%1$d empty folder</item>
+        <item quantity="other">%1$d empty folders</item>
+    </plurals>
+    <plurals name="empty_folders_result">
+        <item quantity="one">%1$d folder deleted</item>
+        <item quantity="other">%1$d folders deleted</item>
+    </plurals>
     <plurals name="apps_count">
         <item quantity="one">%1$d app</item>
         <item quantity="other">%1$d apps</item>

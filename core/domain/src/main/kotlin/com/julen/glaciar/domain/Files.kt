@@ -5,7 +5,7 @@ data class FileEntry(val path: String, val size: Long, val modifiedAt: Long) {
     val extension: String get() = name.substringAfterLast('.', "").lowercase()
 }
 
-enum class JunkKind { APK_INSTALLED, APK_OTHER, TEMPORARY, LARGE, DUPLICATE }
+enum class JunkKind { APK_INSTALLED, APK_OTHER, TEMPORARY, LARGE, DUPLICATE, TRASHED }
 
 /**
  * @param preselected solo se marca de serie lo que se puede volver a conseguir.
@@ -20,6 +20,12 @@ object JunkRules {
     const val LARGE_BYTES = 200L * 1024 * 1024
     private const val TEMP_MIN_AGE = 2 * UnusedApps.DAY
     private val TEMP_EXTENSIONS = setOf("tmp", "temp", "log", "crdownload", "part", "partial", "dmp")
+
+    /** Ya está en la papelera de Android o de la galería, que la vacían solas: no cuenta como copia de nada. */
+    fun isTrashed(file: FileEntry): Boolean = file.path.split('/').any { it.startsWith(".trash", ignoreCase = true) || it.startsWith(".recycle", ignoreCase = true) }
+
+    /** Android marca así lo que todavía se está escribiendo. */
+    fun isPending(file: FileEntry): Boolean = file.name.startsWith(".pending-")
 
     fun isApk(file: FileEntry): Boolean = file.extension == "apk"
 
@@ -37,7 +43,7 @@ object JunkRules {
 
     /** Solo merece la pena calcular el hash de archivos que comparten tamaño exacto. */
     fun duplicateCandidates(files: List<FileEntry>, minBytes: Long = 1024 * 1024): List<List<FileEntry>> =
-        files.filter { it.size >= minBytes }.groupBy { it.size }.values.filter { it.size > 1 }
+        files.filter { it.size >= minBytes && !isTrashed(it) }.groupBy { it.size }.values.filter { it.size > 1 }
 
     /** De cada grupo idéntico se conserva la copia más antigua; el resto se propone, nunca se marca solo. */
     fun duplicates(identical: List<FileEntry>): List<JunkFile> {

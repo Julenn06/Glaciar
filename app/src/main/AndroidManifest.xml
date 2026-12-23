@@ -67,6 +67,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Abre un archivo en otra app con permiso solo de lectura y solo para ese archivo. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Recibe el binder de Shizuku. El permiso impide que lo invoque una app cualquiera. -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

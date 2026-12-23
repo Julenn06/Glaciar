@@ -283,7 +283,7 @@ fun ListRow(
         leading()
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
         if (value != null) Text(value, style = MaterialTheme.typography.labelLarge.tabular, maxLines = 1)
         if (checked != null) CheckDrop(checked)
@@ -321,12 +321,12 @@ fun Confirm(title: String, text: String, action: String, onConfirm: () -> Unit, 
 
 /** Curva con lo medido en esta sesión. No interpola huecos ni inventa el principio. */
 @Composable
-fun LiveChart(samples: List<Float>, description: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, target: Float? = null) {
+fun LiveChart(samples: List<Float>, description: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, target: Float? = null, floor: Float = Float.MAX_VALUE) {
     val guide = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
     val path = remember { Path() }
     Canvas(modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = description }) {
         if (samples.isEmpty()) return@Canvas
-        val low = minOf(samples.min(), target ?: Float.MAX_VALUE) - 1f
+        val low = minOf(samples.min(), target ?: Float.MAX_VALUE, floor) - 1f
         val high = maxOf(samples.max(), target ?: 0f) + 1f
         fun y(v: Float) = size.height * (1 - (v - low) / (high - low))
         target?.let { drawLine(guide, Offset(0f, y(it)), Offset(size.width, y(it)), 2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 12f))) }

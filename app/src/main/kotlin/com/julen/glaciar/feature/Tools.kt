@@ -17,6 +17,8 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +42,8 @@ enum class Tool(val icon: ImageVector, @StringRes val title: Int, @StringRes val
     LEFTOVERS(Icons.Rounded.FolderOff, R.string.tool_leftovers, R.string.tool_leftovers_text),
     PRIVACY(Icons.Rounded.PrivacyTip, R.string.tool_privacy, R.string.tool_privacy_text),
     NETWORK(Icons.Rounded.NetworkCheck, R.string.tool_network, R.string.tool_network_text),
+    STRESS(Icons.Rounded.Speed, R.string.tool_stress, R.string.tool_stress_text),
+    GAMES(Icons.Rounded.SportsEsports, R.string.tool_games, R.string.tool_games_text),
     BACKGROUND(Icons.Rounded.Bedtime, R.string.tool_background, R.string.tool_background_text),
 }
 
@@ -72,5 +76,7 @@ fun ToolScreen(tool: Tool, container: AppContainer, onBack: () -> Unit) = when (
     Tool.LEFTOVERS -> LeftoversScreen(container, onBack)
     Tool.PRIVACY -> PrivacyScreen(container, onBack)
     Tool.NETWORK -> NetworkScreen(container, onBack)
+    Tool.STRESS -> StressScreen(container, onBack)
+    Tool.GAMES -> GamesScreen(container, onBack)
     Tool.BACKGROUND -> BackgroundScreen(container, onBack)
 }

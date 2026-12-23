@@ -23,6 +23,7 @@ import com.julen.glaciar.core.system.Cleaner
 import com.julen.glaciar.core.system.CoolingController
 import com.julen.glaciar.core.system.DeviceMonitor
 import com.julen.glaciar.core.system.FilesRepository
+import com.julen.glaciar.core.system.GamesRepository
 import com.julen.glaciar.core.system.NetworkRepository
 import com.julen.glaciar.core.system.Optimizer
 import com.julen.glaciar.core.system.PersistentDnsMemory
@@ -30,6 +31,7 @@ import com.julen.glaciar.core.system.PhotosRepository
 import com.julen.glaciar.core.system.PrivacyRepository
 import com.julen.glaciar.core.system.SettingsWriter
 import com.julen.glaciar.core.system.StorageRepository
+import com.julen.glaciar.core.system.StressTest
 import com.julen.glaciar.core.system.TweaksRepository
 import com.julen.glaciar.core.update.Updater
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -64,6 +66,8 @@ class AppContainer(context: Context) {
     val storage by lazy { StorageRepository(context, privileged, dao, io) }
     val network by lazy { NetworkRepository(context, privileged, dao, io) }
     val privacy by lazy { PrivacyRepository(context, privileged, apps, dao, io) }
+    val games by lazy { GamesRepository(context, privileged, apps, dao, io) }
+    val stress by lazy { StressTest(monitor, dao) }
     private val writer by lazy { SettingsWriter(privileged, dao) }
     val tweaks by lazy { TweaksRepository(privileged, writer, dao, PersistentDnsMemory(context, preferences)) { network.works(it) } }
     val cooling by lazy { CoolingController(context, privileged, writer, cleaner, monitor, dao) }

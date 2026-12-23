@@ -16,3 +16,8 @@
 - `cmd statusbar click-tile` no llega a la baldosa si el panel no la ha cargado: hay que pulsarla de verdad.
 - HyperOS cancela `adb install` si nadie acepta su aviso en pantalla (`INSTALL_FAILED_USER_RESTRICTED`).
 - Shizuku 13.5.4 falla en emuladores con páginas de 16 KB; la 13.6.0 funciona.
+- Los trabajos con retraso de apps cerradas se agrupan: uno de 1 minuto seguía sin salir a los 2 min 40 s. Un trabajo que ya
+  corría cuando murió el proceso se relanza en segundos.
+- Los permisos y `restrict-background-blacklist` van por uid: afectan a todas las apps que lo comparten.
+- `cmd game set` solo admite apps con `appCategory="game"` y activa el modo `custom`; `reset` lo devuelve a `standard`.
+- Con «DNS privado» fijo y el puerto 853 bloqueado, Android no resuelve ningún nombre: no hay vuelta automática al normal.

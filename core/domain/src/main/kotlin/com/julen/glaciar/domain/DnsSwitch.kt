@@ -45,11 +45,8 @@ class DnsSwitch(
         if (store.saved(SCOPE).isEmpty()) return true
         val current = read() ?: return false
         val mark = memory.get()
-        if (!mark.unchecked && !isSet(mark.host ?: AD_BLOCK_HOST, current)) {
-            store.forget(SCOPE)
-            memory.set(DnsMark())
-            return true
-        }
+        val host = mark.host ?: AD_BLOCK_HOST
+        if (if (mark.unchecked) isForeign(host, current) else !isSet(host, current)) return forget()
         // Devolverlo son dos escrituras: si se corta entre ellas, así se sabe que hay que terminarlo.
         memory.set(mark.copy(unchecked = true))
         return restore()
@@ -60,12 +57,26 @@ class DnsSwitch(
         val mark = memory.get()
         if (!mark.unchecked) return true
         val current = read() ?: return false
-        val host = mark.host
-        if (host != null && isSet(host, current) && works(host)) {
+        val host = mark.host ?: AD_BLOCK_HOST
+        // Con el móvil sin internet lo normal es arreglarlo a mano: devolver el original encima podría volver a cortarlo.
+        if (isForeign(host, current)) return forget()
+        if (isSet(host, current) && works(host)) {
             memory.set(DnsMark(host))
             return true
         }
         return restore()
+    }
+
+    private suspend fun forget(): Boolean {
+        store.forget(SCOPE)
+        memory.set(DnsMark())
+        return true
+    }
+
+    /** ¿Hay algún valor que no es ni el que pone Glaciar ni el original? Entonces lo ha puesto alguien después. */
+    private suspend fun isForeign(host: String, current: Map<SettingKey, String?>): Boolean {
+        val originals = store.saved(SCOPE).associate { it.key to it.value }
+        return targets(host).any { (key, value) -> current[key]?.ifEmpty { null }.let { it != value && (key !in originals || it != originals[key]) } }
     }
 
     private suspend fun restore(): Boolean = settings.restore(SCOPE).also { if (it) memory.set(DnsMark()) }

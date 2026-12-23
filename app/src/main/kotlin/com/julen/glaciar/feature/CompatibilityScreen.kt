@@ -65,6 +65,7 @@ private suspend fun inspect(container: AppContainer, context: Context): List<Che
     val cache = container.cleaner.totalCache()
     val live = container.battery.live()
     val usage = if (shizuku != null) container.battery.usage() else null
+    val games = shizuku != null && container.games.isSupported()
     val background = if (shizuku != null) container.background.load() else null
     return buildList {
         add(Check(R.string.compat_base, "Shizuku", shizuku?.let { "API ${it.apiVersion}" } ?: context.getString(R.string.shizuku_off), shizuku != null))
@@ -82,6 +83,7 @@ private suspend fun inspect(container: AppContainer, context: Context): List<Che
             add(Check(R.string.tool_background, context.getString(R.string.background_doze), context.getString(R.string.compat_apps, background.exempt.size), true))
             add(Check(R.string.tool_background, context.getString(R.string.background_autostart), background.autostart?.let { context.getString(R.string.compat_apps, it.size) } ?: none, background.autostart != null))
         }
+        add(Check(R.string.tool_games, context.getString(R.string.compat_games), if (games) context.getString(R.string.compat_yes) else if (shizuku == null) unread else none, games))
         if (keys != null) SettingsAllowList.refreshKeys.forEach { add(Check(R.string.compat_refresh, it.name, keys[it] ?: none, keys[it] != null)) }
         if (states != null) Tweaks.all.forEach { tweak ->
             val state = states[tweak.id]

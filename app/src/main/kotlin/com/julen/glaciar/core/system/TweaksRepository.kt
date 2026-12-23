@@ -47,7 +47,7 @@ data class TweaksApplied(val count: Int, val dns: DnsOutcome? = null)
 
 /** @param dnsWorks si la red resuelve nombres de verdad con ese servidor, segundos después de ponerlo. */
 class TweaksRepository(
-    private val privileged: Privileged, private val writer: SettingsWriter, private val dao: GlaciarDao, memory: DnsMemory, dnsWorks: suspend (String) -> Boolean,
+    private val privileged: Privileged, private val writer: SettingsWriter, private val dao: GlaciarDao, private val memory: DnsMemory, dnsWorks: suspend (String) -> Boolean,
 ) {
     private val dns = DnsSwitch(writer.settings, writer.store, memory, { privileged.readSettings(DnsSwitch.keys) }, dnsWorks)
     private val mutex = Mutex()
@@ -81,6 +81,9 @@ class TweaksRepository(
 
     /** Termina un cambio de DNS que quedó a medias porque murió la app o se paró Shizuku. False = hay que reintentarlo. */
     suspend fun recover(): Boolean = exclusive { dns.recover() }
+
+    /** Hay un cambio de DNS sin terminar y nadie está con él ahora mismo. */
+    suspend fun isDnsStuck(): Boolean = !mutex.isLocked && memory.get().unchecked
 
     private val TweakId.scope get() = "tweak:$name"
 }

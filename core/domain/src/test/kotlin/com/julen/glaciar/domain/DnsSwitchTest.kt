@@ -72,6 +72,20 @@ class DnsSwitchTest {
         assertTrue(phone.dns.undo()); assertEquals<Pair<String?, String?>>("hostname" to "nextdns.example", phone.now())
     }
 
+    @Test fun `si a medias se pone a mano en automatico no se vuelve a tocar`() = runBlocking {
+        val phone = Phone(mode to "hostname", host to "bloqueado.example", reachable = emptySet()).apply { dieOnCheck = true }
+        runCatching { phone.dns.use("dns.google") }
+        phone.dieOnCheck = false; phone.values[mode] = "opportunistic"
+        assertTrue(phone.dns.recover()); assertEquals("opportunistic", phone.values[mode]); assertEquals(DnsMark(), phone.mark); assertTrue(phone.saved.isEmpty())
+    }
+
+    @Test fun `una vuelta atras cortada entre las dos escrituras se termina`() = runBlocking {
+        val phone = Phone(mode to "off", host to null, reachable = emptySet())
+        phone.saved[host] = OriginalSetting(host, null); phone.saved[mode] = OriginalSetting(mode, "off")
+        phone.values[mode] = "off"; phone.values[host] = "dns.google"; phone.mark = DnsMark("dns.google", unchecked = true)
+        assertTrue(phone.dns.recover()); assertEquals<Pair<String?, String?>>("off" to null, phone.now()); assertTrue(phone.saved.isEmpty())
+    }
+
     @Test fun `sin poder devolver el anterior lo dice y no lo olvida`() = runBlocking {
         val phone = Phone(mode to null, host to null, reachable = setOf("dns.google"))
         assertEquals(DnsOutcome.CHANGED, phone.dns.use("dns.google"))

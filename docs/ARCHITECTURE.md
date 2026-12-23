@@ -16,3 +16,6 @@
   batería, con aviso térmico, con animaciones reducidas o si el usuario lo apaga.
 - **Actualizador**: consulta diaria silenciosa y botón manual. Verifica SHA-256 publicado por GitHub, paquete, versión y
   firma antes de pasar la APK a `PackageInstaller`.
+- **DNS**: `DnsSwitch` (dominio, con pruebas) anota el cambio antes de escribir, lo prueba con la red y vuelve si falla.
+  `DnsRestoreWorker` empieza a la vez y espera su turno: si el proceso muere, Android lo relanza en segundos.
+- **Prueba de esfuerzo**: un hilo por núcleo dentro de un `Flow`. Dejar de escucharlo los para, sin servicio en segundo plano.

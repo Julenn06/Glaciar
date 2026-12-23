@@ -27,6 +27,8 @@ normal y resplandor alpino si se calienta.
 | | Restos de apps | Carpetas de apps ya desinstaladas y carpetas vacías |
 | | Privacidad | Qué apps tienen cámara, micrófono, ubicación, SMS… y cuándo los usaron; accesos especiales |
 | | Datos y DNS | Datos gastados por app, límite en segundo plano y prueba de velocidad de DNS |
+| | Prueba de esfuerzo | Todos los núcleos al máximo 3 minutos: cuánto rendimiento conserva al calentarse |
+| | Juegos | Resolución y fotogramas de cada juego con el gestor de juegos de Android |
 | | Segundo plano | Apps que se saltan el ahorro de batería, autoarranque de HyperOS y apps limitadas |
 | Ajustes | Compatibilidad | Comprueba qué funciona de verdad en tu móvil y permite copiar un informe sin datos personales |
 | | Buscar actualizaciones | Consulta las releases de este repositorio, verifica el hash y la firma, e instala |

@@ -93,7 +93,10 @@ class NetworkViewModel(private val container: AppContainer) : ViewModel() {
         val restricted = container.network.restricted().orEmpty()
         // Si entretanto se ha elegido otro periodo, esta respuesta ya no vale.
         state.update { if (it.period != period) it else it.copy(rows = rows, unreadable = rows == null, restricted = restricted) }
-        if (state.value.applying == null) state.update { it.copy(dns = container.network.dnsNow()) }
+        if (state.value.applying == null && !state.value.undoing) {
+            val stuck = container.tweaks.isDnsStuck()
+            state.update { it.copy(dns = container.network.dnsNow(), outcome = if (stuck) DnsOutcome.STUCK else it.outcome.takeIf { o -> o != DnsOutcome.STUCK }) }
+        }
     }
 
     private suspend fun load(period: Int): List<DataRow>? {

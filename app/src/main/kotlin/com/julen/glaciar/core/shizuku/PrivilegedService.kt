@@ -6,6 +6,7 @@ import com.julen.glaciar.domain.AccessTimes
 import com.julen.glaciar.domain.AutostartParser
 import com.julen.glaciar.domain.BatteryStatsParser
 import com.julen.glaciar.domain.DexoptParser
+import com.julen.glaciar.domain.GameProfile
 import com.julen.glaciar.domain.PackageNames
 import com.julen.glaciar.domain.ProtectedPackages
 import com.julen.glaciar.domain.ResidueRules
@@ -54,6 +55,8 @@ object Op {
     /** Datos móviles en segundo plano, como el interruptor de los ajustes de Android. */
     const val DATA_RESTRICT = 18
     const val DATA_ALLOW = 19
+    const val GAME_RESET = 20
+    const val READ_GAME = 21
 
     const val TRIM_CACHES = 100
     const val POWER_SAVE_ON = 101
@@ -72,6 +75,9 @@ object Op {
     /** Estos dos se suman a la posición del permiso en [Sensitive]: la lista es cerrada, nunca viaja un nombre. */
     const val READ_ACCESS = 300
     const val REVOKE = 400
+
+    /** Se suma a la posición en [GameProfile]. */
+    const val GAME_SET = 500
 
     const val KEY_EXIT = "exit"
     const val KEY_OUT = "out"
@@ -95,6 +101,7 @@ class PrivilegedService : IPrivilegedService.Stub() {
         val self = pkg == SELF || pkg == "$SELF.debug"
         // Defensa en profundidad: la app ya lo comprueba, pero este proceso no se fía de ella.
         val revoked = Sensitive.entries.getOrNull(operation - Op.REVOKE)
+        val profile = GameProfile.entries.getOrNull(operation - Op.GAME_SET)
         if (revoked != null && ProtectedPackages.isProtected(pkg)) return rejected("paquete protegido")
         when (operation) {
             Op.GRANT_USAGE_ACCESS, Op.GRANT_ALL_FILES -> if (!self) return rejected("solo para la propia app")
@@ -123,7 +130,13 @@ class PrivilegedService : IPrivilegedService.Stub() {
             Op.GRANT_ALL_FILES -> appOp(user, pkg, "MANAGE_EXTERNAL_STORAGE", "allow")
             Op.DATA_RESTRICT -> dataPolicy("add", user, pkg)
             Op.DATA_ALLOW -> dataPolicy("remove", user, pkg)
-            else -> if (revoked != null) revoke(user, pkg, revoked) else rejected("operación desconocida")
+            // Las dos respuestas juntas: un perfil guardado solo cuenta si su modo es el activo.
+            Op.READ_GAME -> run(listOf(CMD, "game", "list-modes", pkg)).let { modes ->
+                val configs = run(listOf(CMD, "game", "list-configs", pkg))
+                result(maxOf(modes.getInt(Op.KEY_EXIT), configs.getInt(Op.KEY_EXIT)), modes.getString(Op.KEY_OUT) + "\n" + configs.getString(Op.KEY_OUT))
+            }
+            Op.GAME_RESET -> run(listOf(CMD, "game", "reset", pkg))
+            else -> if (profile != null) run(listOf(CMD, "game", "set", "--downscale", profile.scale, "--fps", profile.fps.toString(), pkg)) else if (revoked != null) revoke(user, pkg, revoked) else rejected("operación desconocida")
         }
     }
 

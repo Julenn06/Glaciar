@@ -31,3 +31,8 @@
 - **Papeles:** solo teclado, pantalla de inicio, SMS, teléfono, asistente, autorrelleno y VPN impiden quitar permisos. Accesibilidad, notificaciones y administración no: son los accesos que busca una app maliciosa.
 - **DNS** (`DnsSwitch`): todo cambio se anota antes de escribir y se prueba resolviendo nombres de verdad. Si en 10 segundos no funciona, vuelve el valor original. Si la app muere a mitad, lo resuelve en segundos una tarea que arranca a la vez que el cambio, o la siguiente vez que Shizuku esté activo. Un DNS puesto a mano después nunca se pisa.
 - **Cliente DoT:** comprueba que el certificado es del servidor pedido; hay prueba con uno ajeno.
+
+## Prueba de esfuerzo y juegos (0.5.0)
+- **La prueba para sola** a 45 °C de batería, con calor grave según Android, al salir de la pantalla o al pasar a segundo plano. No empieza sin poder leer la temperatura. Primero se paran los hilos y después se hace lo demás.
+- **Resultado:** solo con los 3 minutos completos. Si el móvil rinde más a mitad que al empezar, se dice que no vale en vez de dar una cifra.
+- **Juegos:** al proceso privilegiado viaja la posición en `GameProfile`, nunca números sueltos. Se da por puesto cuando Android dice que ese modo es el activo.

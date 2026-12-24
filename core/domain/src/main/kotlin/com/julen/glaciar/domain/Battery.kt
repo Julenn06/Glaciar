@@ -86,13 +86,49 @@ object DozeParser {
         text.lineSequence().map { it.trim().split(',') }.filter { it.size >= 2 && it[0] == "user" }.map { it[1] }.filter(PackageNames::isValid).toSet()
 }
 
-/** Autoarranque: permiso propio de HyperOS (operación 10008). Android puro no lo tiene. */
+/**
+ * Autoarranque de una app: permiso propio de HyperOS, que Android puro no tiene. HyperOS lo apunta dos veces y su
+ * interruptor cambia las dos; su pantalla solo mira la segunda. Comprobado en un Xiaomi 17 Ultra con HyperOS 4: cambiar
+ * solo la primera no cambia nada en Ajustes.
+ * @param second null = este móvil no tiene la segunda (MIUI antiguos).
+ */
+data class Autostart(val first: Boolean, val second: Boolean?) {
+    val isOn: Boolean get() = first && second != false
+    /** Con una de las dos puesta, el cambio se ha quedado a medias. */
+    val isOff: Boolean get() = !first && second != true
+}
+
 object AutostartParser {
-    const val OP = "10008"
+    val ops = listOf("10008", "10053")
+    const val SEPARATOR = "--"
+    private val mode = Regex("""(?:MIUIOP\(\d+\)|Default mode): (\w+)""")
+    private val unknown = Regex("(?i)(unknown|bad) operation")
+
+    /** Las que pueden arrancar solas, como las enseña el móvil. Null si no gestiona el autoarranque. */
+    fun allowed(text: String): Set<String>? {
+        val (first, second) = split(text) ?: return null
+        return packages(first).ifEmpty { return null }.let { old -> packages(second).ifEmpty { old } }
+    }
+
+    /** `appops get` de una app, las dos seguidas. Null = no se sabe, y entonces no se da nada por hecho. */
+    fun state(text: String): Autostart? {
+        val (first, second) = split(text) ?: return null
+        val old = isAllowed(first) ?: return null
+        val new = isAllowed(second)
+        return if (new == null && !unknown.containsMatchIn(second)) null else Autostart(old, new)
+    }
+
+    private fun isAllowed(text: String): Boolean? = mode.findAll(text).lastOrNull()?.let { it.groupValues[1] == "allow" }
+
+    private fun split(text: String): Pair<String, String>? {
+        val lines = text.lines()
+        val cut = lines.indexOf(SEPARATOR).takeIf { it >= 0 } ?: return null
+        return lines.take(cut).joinToString("\n") to lines.drop(cut + 1).joinToString("\n")
+    }
 
     /**
      * `appops query-op`: un paquete por línea. Android puro responde «No operations», igual que si no hubiera ninguna
      * app; como en HyperOS siempre hay alguna permitida, una lista vacía significa que el móvil no lo admite.
      */
-    fun packages(text: String): Set<String> = text.lineSequence().map(String::trim).filter(PackageNames::isValid).toSet()
+    private fun packages(text: String): Set<String> = text.lineSequence().map(String::trim).filter(PackageNames::isValid).toSet()
 }

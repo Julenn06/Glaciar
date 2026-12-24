@@ -233,7 +233,8 @@ private fun LazyListScope.dns(state: NetworkState, vm: NetworkViewModel, canUndo
             ResultLine(if (state.undoFailed) stringResource(R.string.undo_failed) else state.outcome?.let { stringResource(it.message) })
             Spacer(Modifier.height(14.dp))
             GlassButton(stringResource(R.string.dns_measure), vm::test, Modifier.fillMaxWidth(), busy = state.testing || state.applying != null || state.undoing)
-            if (canUndo) { Spacer(Modifier.height(10.dp)); SoftButton(stringResource(R.string.dns_undo), vm::undo, enabled = state.applying == null && !state.undoing) }
+            // Si ya lo ha quitado alguien a mano no queda nada que devolver.
+            if (canUndo && state.dns?.strict != false) { Spacer(Modifier.height(10.dp)); SoftButton(stringResource(R.string.dns_undo), vm::undo, enabled = state.applying == null && !state.undoing) }
         }
     }
     if (state.current == null && state.tested.isEmpty()) return

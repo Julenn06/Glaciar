@@ -33,7 +33,8 @@
 - **Cliente DoT:** comprueba que el certificado es del servidor pedido; hay prueba con uno ajeno.
 
 ## Prueba de esfuerzo y juegos (0.5.0)
-- **La prueba para sola** a 45 °C de batería, con calor grave según Android, al salir de la pantalla o al pasar a segundo plano. No empieza sin poder leer la temperatura. Primero se paran los hilos y después se hace lo demás.
+- **La prueba para sola** a 45 °C de batería o de carcasa, con calor grave según Android, si se enchufa, al salir de la pantalla o al pasar a segundo plano. No empieza enchufado ni sin poder leer la temperatura. Primero se paran los hilos y después se hace lo demás.
+- **Si el móvil se reinicia a mitad**, lo sabe por una marca escrita antes de empezar con el número de arranque, y recomienda no repetirla.
 - **Resultado:** solo con los 3 minutos completos. Si el móvil rinde más a mitad que al empezar, se dice que no vale en vez de dar una cifra.
 - **Juegos:** al proceso privilegiado viaja la posición en `GameProfile`, nunca números sueltos. Se da por puesto cuando Android dice que ese modo es el activo.
 

@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -55,6 +57,9 @@ data class StressState(
     val score: StressScore? = null,
     /** Por qué no hay resultado, si se ha medido algo. */
     @StringRes val problem: Int? = null,
+    /** La anterior se cortó y el móvil se reinició después. */
+    val restarted: Boolean = false,
+    val readsSkin: Boolean = true,
 )
 
 class StressViewModel(private val container: AppContainer) : ViewModel() {
@@ -62,13 +67,25 @@ class StressViewModel(private val container: AppContainer) : ViewModel() {
     val previous = container.stress.previous
     private var job: Job? = null
 
+    init {
+        viewModelScope.launch(container.onError) {
+            val cut = container.stress.wasCutByRestart()
+            state.update { if (it.running) it else it.copy(restarted = cut) }
+        }
+    }
+
+    fun checkSensors() { viewModelScope.launch(container.onError) { val skin = container.stress.canReadSkin(); state.update { it.copy(readsSkin = skin) } } }
+
+    fun dismissRestart() { state.update { it.copy(restarted = false) }; container.scope.launch { container.stress.forgetRestart() } }
+
     fun start() {
         if (state.value.running) return
-        state.value = StressState(running = true)
+        val before = state.value
+        state.value = StressState(running = true, readsSkin = before.readsSkin)
         job = viewModelScope.launch(container.onError) {
             try {
                 val blocker = container.stress.blocker()
-                if (blocker != null) { state.update { it.copy(stop = blocker) }; return@launch }
+                if (blocker != null) { state.update { it.copy(stop = blocker, restarted = before.restarted) }; return@launch }
                 container.stress.run().collect { tick -> state.update { it.copy(samples = it.samples + tick.sample, first = tick.start, now = tick.now, stop = tick.stop) } }
             } finally {
                 val samples = state.value.samples
@@ -93,10 +110,12 @@ fun StressScreen(container: AppContainer, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val previous by vm.previous.collectAsStateWithLifecycle(emptyList())
     val stats by container.monitor.stats.collectAsStateWithLifecycle()
+    val shizuku by container.shizuku.state.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
     // En segundo plano Android quita procesador: seguir daría un resultado falso y calentaría el móvil para nada.
     val leave = { if (activity?.isChangingConfigurations != true) vm.stop() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { leave() }
+    LaunchedEffect(shizuku) { vm.checkSensors() }
     DisposableEffect(vm) { onDispose { leave() } }
 
     LazyColumn(if (state.running) Modifier.keepScreenOn() else Modifier, contentPadding = LocalScreenPadding.current, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -132,8 +151,15 @@ fun StressScreen(container: AppContainer, onBack: () -> Unit) {
                 } else GlassButton(stringResource(if (state.score == null) R.string.stress_start else R.string.stress_again), vm::start, Modifier.fillMaxWidth())
             }
         }
+        if (state.restarted) item("restarted") {
+            Panel {
+                Text(stringResource(R.string.stress_restarted_title), style = MaterialTheme.typography.titleMedium)
+                Hint(stringResource(R.string.stress_restarted), Modifier.padding(top = 6.dp, bottom = 14.dp))
+                SoftButton(stringResource(R.string.stress_restarted_ok), vm::dismissRestart)
+            }
+        }
         if (stats?.powerSave == true && state.stop != StressRules.Stop.SAVING) item("saver") { Hint(stringResource(R.string.stress_saver)) }
-        item("how") { Hint(stringResource(R.string.stress_how)) }
+        item("how") { Hint(stringResource(if (state.readsSkin) R.string.stress_how else R.string.stress_how_basic)) }
         if (previous.isNotEmpty()) {
             item("previous") { SectionTitle(stringResource(R.string.stress_previous)) }
             items(previous, key = { it.id }, contentType = { "test" }) { entry -> ListRow(ago(entry.at), null, value = stringResource(R.string.percent_whole, entry.count)) }
@@ -160,6 +186,9 @@ private const val STEADY = 97
 
 private val StressRules.Stop.text get() = when (this) {
     StressRules.Stop.BATTERY_HOT -> R.string.stress_battery_hot
+    StressRules.Stop.SENSOR_LOST -> R.string.stress_sensor_lost
+    StressRules.Stop.SKIN_HOT -> R.string.stress_skin_hot
+    StressRules.Stop.CHARGING -> R.string.stress_charging
     StressRules.Stop.THERMAL -> R.string.stress_thermal
     StressRules.Stop.BATTERY_LOW -> R.string.stress_battery_low
     StressRules.Stop.NO_SENSOR -> R.string.stress_no_sensor

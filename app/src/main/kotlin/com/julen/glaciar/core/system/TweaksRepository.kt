@@ -22,6 +22,7 @@ import com.julen.glaciar.domain.OriginalStore
 import com.julen.glaciar.domain.ProfileChanges
 import com.julen.glaciar.domain.ReversibleSettings
 import com.julen.glaciar.domain.SettingKey
+import com.julen.glaciar.domain.SettingsAllowList
 import com.julen.glaciar.domain.SettingsPort
 import com.julen.glaciar.domain.SettingsTable
 import com.julen.glaciar.domain.Tweak
@@ -63,8 +64,8 @@ class SettingsWriter(privileged: Privileged, private val dao: GlaciarDao) {
 /** @param count los que han quedado activos de los que no lo estaban. @param dns cómo acabó el del DNS, si iba incluido. */
 data class TweaksApplied(val count: Int, val dns: DnsOutcome? = null)
 
-/** Todos los ajustes leídos a la vez. @param cooling el mínimo de pantalla es ahora del modo frío: no se enseña ni se toca. @param chosen valor elegido en Glaciar. @param ours los que ha cambiado Glaciar. */
-data class SettingsSnapshot(val tweaks: Map<TweakId, TweakState>, val knobs: Map<KnobId, KnobReading>, val chosen: Map<KnobId, String>, val ours: Set<TweakId>, val cooling: Boolean = false) {
+/** Todos los ajustes leídos a la vez. @param cooling el mínimo de pantalla es ahora del modo frío: no se enseña ni se toca. @param vendorRefresh los hercios los lleva el fabricante. @param chosen valor elegido en Glaciar. @param ours los que ha cambiado Glaciar. */
+data class SettingsSnapshot(val tweaks: Map<TweakId, TweakState>, val knobs: Map<KnobId, KnobReading>, val chosen: Map<KnobId, String>, val ours: Set<TweakId>, val cooling: Boolean = false, val vendorRefresh: Boolean = false) {
     val pending: List<Tweak> = Tweaks.pending(tweaks, chosen)
     val lostTweaks: List<TweakId> = Drift.tweaks(tweaks, ours, chosen)
     val lostKnobs: List<KnobId> = Drift.knobs(knobs, chosen)
@@ -87,7 +88,7 @@ class TweaksRepository(
     val knobsChangedByUs: Flow<Set<KnobId>> = dao.savedScopes().map { scopes -> knobs.filter { it.scope in scopes }.map { it.id }.toSet() }
 
     private suspend fun readAll(): Map<SettingKey, String?>? =
-        privileged.readSettings((Tweaks.all.flatMap { it.targets }.map { it.key } + knobs.flatMap { it.keys }).distinct())
+        privileged.readSettings((Tweaks.all.flatMap { it.targets }.map { it.key } + knobs.flatMap { it.keys } + SettingsAllowList.vendorRefreshKeys).distinct())
 
     /** Null = no se han podido leer. */
     suspend fun snapshot(): SettingsSnapshot? {
@@ -96,7 +97,7 @@ class TweaksRepository(
         return SettingsSnapshot(
             Tweaks.all.associate { it.id to Tweaks.state(it, current) },
             knobs.filterNot { cooling && it.id == KnobId.STEADY_REFRESH }.mapNotNull { knob -> Knobs.read(knob, current)?.let { knob.id to it } }.toMap(),
-            preferences.chosenKnobs.first(), changedByUs.first(), cooling,
+            preferences.chosenKnobs.first(), changedByUs.first(), cooling, Knobs.vendorRunsRefresh(current),
         )
     }
 
@@ -193,6 +194,13 @@ class TweaksRepository(
 
     /** Termina un cambio de DNS que quedó a medias porque murió la app o se paró Shizuku. False = hay que reintentarlo. */
     suspend fun recover(): Boolean = exclusive { dns.recover() }
+
+    /** La 0.9.0 ofrecía en HyperOS un mínimo de pantalla que allí no hace nada. Si quedó puesto, vuelve a como estaba. */
+    suspend fun dropIgnored(): Unit = exclusive {
+        val knob = knobs.firstOrNull { it.id == KnobId.STEADY_REFRESH } ?: return@exclusive
+        if (writer.store.saved(knob.scope).isEmpty() || isCooling()) return@exclusive
+        if (readAll()?.let(Knobs::vendorRunsRefresh) == true) undoNow(knob.id)
+    }
 
     /** Hay un cambio de DNS sin terminar y nadie está con él ahora mismo. */
     suspend fun isDnsStuck(): Boolean = !mutex.isLocked && memory.get().unchecked

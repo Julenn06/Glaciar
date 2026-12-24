@@ -139,6 +139,8 @@ object SettingsAllowList {
         SettingKey(SettingsTable.SECURE, "miui_refresh_rate"),
         SettingKey(SettingsTable.SECURE, "user_refresh_rate"),
     )
+    /** Solo existen donde el fabricante lleva la pantalla a su manera. */
+    val vendorRefreshKeys = refreshKeys.filter { it.table == SettingsTable.SECURE }
 
     private val rules: Map<SettingKey, Regex> = buildMap {
         Tweaks.all.flatMap { it.targets }.forEach { t ->

@@ -88,6 +88,8 @@ object Op {
 
     /** Cierra la app y la abre desde cero, midiendo lo que tarda. */
     const val OPEN_COLD = 29
+    /** Cómo tiene una app el autoarranque de HyperOS. Solo lee. */
+    const val AUTOSTART_STATE = 30
 
     const val TRIM_CACHES = 100
     const val POWER_SAVE_ON = 101
@@ -270,8 +272,9 @@ class PrivilegedService : IPrivilegedService.Stub() {
             Op.ALLOW_BACKGROUND -> appOp(user, pkg, "RUN_ANY_IN_BACKGROUND", "allow")
             Op.DOZE_OPTIMIZE -> run(listOf(CMD, "deviceidle", "whitelist", "-$pkg"))
             Op.DOZE_EXEMPT -> run(listOf(CMD, "deviceidle", "whitelist", "+$pkg"))
-            Op.AUTOSTART_OFF -> appOp(user, pkg, AutostartParser.OP, "ignore")
-            Op.AUTOSTART_ON -> appOp(user, pkg, AutostartParser.OP, "allow")
+            Op.AUTOSTART_OFF -> autostart(user, pkg, "ignore")
+            Op.AUTOSTART_ON -> autostart(user, pkg, "allow")
+            Op.AUTOSTART_STATE -> bothOps { listOf(CMD, "appops", "get", "--user", user, pkg, it) }?.let { result(0, it) } ?: rejected("no se pudo leer")
             Op.DELETE_DATA_LEFTOVER -> deleteLeftover("data", pkg, userId)
             Op.DELETE_OBB_LEFTOVER -> deleteLeftover("obb", pkg, userId)
             Op.DELETE_MEDIA_LEFTOVER -> deleteLeftover("media", pkg, userId)
@@ -349,6 +352,17 @@ class PrivilegedService : IPrivilegedService.Stub() {
     private fun appOp(user: String, pkg: String, op: String, mode: String) =
         run(listOf(CMD, "appops", "set", "--user", user, pkg, op, mode))
 
+    /** La segunda no existe en los MIUI antiguos: si falla aquí de verdad, se ve al releer las dos. */
+    private fun autostart(user: String, pkg: String, mode: String): Bundle =
+        appOp(user, pkg, AutostartParser.ops.first(), mode).also { if (it.getInt(Op.KEY_EXIT) == 0) appOp(user, pkg, AutostartParser.ops.last(), mode) }
+
+    /** Las dos lecturas seguidas. Null si alguna no llegó a terminar: no es lo mismo que un móvil que no la tiene. */
+    private fun bothOps(command: (String) -> List<String>): String? {
+        val done = AutostartParser.ops.map { run(command(it)) }
+        if (done.any { it.getInt(Op.KEY_EXIT) < 0 }) return null
+        return done.joinToString("\n${AutostartParser.SEPARATOR}\n") { it.getString(Op.KEY_OUT).orEmpty().trim() }
+    }
+
     override fun systemOperation(operation: Int): Bundle = when (operation) {
         // Pide más espacio libre del que cabe en el móvil: el sistema vacía todas las cachés que puede y para.
         Op.TRIM_CACHES -> run(listOf(PM, "trim-caches", "999999999999"), TRIM_TIMEOUT)
@@ -389,7 +403,7 @@ class PrivilegedService : IPrivilegedService.Stub() {
         Op.READ_BATTERY -> output(listOf(DUMPSYS, "batterystats", "-c", "--charged"), keep = BatteryStatsParser::isUseful)
         Op.READ_DOZE_EXEMPT -> output(listOf(CMD, "deviceidle", "whitelist"))
         // En Android puro la operación no existe: se devuelve el error tal cual para distinguirlo de una lista vacía.
-        Op.READ_AUTOSTART -> run(listOf(CMD, "appops", "query-op", AutostartParser.OP, "allow")).getString(Op.KEY_OUT)
+        Op.READ_AUTOSTART -> bothOps { listOf(CMD, "appops", "query-op", it, "allow") }
         Op.READ_LEFTOVERS -> leftovers()
         Op.READ_FIREWALL -> output(listOf(DUMPSYS, "connectivity", "trafficcontroller"), keep = FirewallParser::isUseful)
         Op.READ_DATA_RESTRICTED -> output(listOf(CMD, "netpolicy", "list", "restrict-background-blacklist"))

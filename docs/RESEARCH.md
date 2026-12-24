@@ -59,3 +59,17 @@
 - `Settings$RunningServicesActivity` lleva en Android 17 a la lista de todas las apps. Los servicios en ejecución solo se
   alcanzan desde Opciones de desarrollador (fila `running_apps`).
 - El emulador con `-vsync-rate 120` ofrece un modo de 120 Hz y permite probar las frecuencias.
+
+## HyperOS 4 en un Xiaomi 17 Ultra (0.9.2, verificado en el móvil el 24-12-2026)
+- **Autoarranque:** son dos operaciones de `appops`, 10008 y 10053. El interruptor de HyperOS cambia las dos y su pantalla solo
+  mira la 10053: cambiar solo la 10008 no tiene ningún efecto visible.
+- **Hercios:** los decide HyperOS con `secure/miui_refresh_rate` y `user_refresh_rate`. No hace caso a `min_refresh_rate`: en
+  reposo baja a 60 y al mover la pantalla sube a 120 con cualquier mínimo. Por eso ahí no se ofrece.
+- `Display.mode.refreshRate` sigue en 120 aunque dibuje a 60. El dato real es `Display.refreshRate`.
+- **Opciones de desarrollador:** los extras `:settings:fragment_args_key` solo bajan hasta la fila si la tarea empieza de cero
+  (`FLAG_ACTIVITY_CLEAR_TASK`). No existen `running_apps`, `inactive_apps` ni `background_check`; las que hay se leen de
+  `res/xml/development_settings.xml` de Ajustes.
+- `ScreenResolutionDialogActivity` y `WIFI_CALLING_SETTINGS` cierran Ajustes con un error; `AntiFlickerActivity` y
+  `SpecialPermissionInterceptActivity` se cierran solas. La acción de «todas las apps» la recoge el gestor de HyperOS.
+- El ahorro de batería no se puede activar mientras carga (igual que en Android puro).
+- La cadena de cortafuegos «OEM_DENY_3» está libre y funciona.

@@ -70,7 +70,7 @@ class BackgroundViewModel(private val container: AppContainer) : ViewModel() {
         fun pick(names: Set<String>) = apps.filter { it.packageName in names }.sortedBy { it.lastUsed ?: 0 }
         state.update { s ->
             s.copy(
-                exempt = pick(access.exempt), autostart = access.autostart?.let(::pick),
+                exempt = pick(access.exempt), autostart = access.autostart?.let { names -> pick(names).filter { !it.isSystem || it.launchable } },
                 restricted = apps.filter { it.backgroundRestricted && !it.isSystem }.sortedBy { it.label.lowercase() },
                 selected = s.selected intersect apps.map { it.packageName }.toSet(),
             )
@@ -137,7 +137,7 @@ fun BackgroundScreen(container: AppContainer, onBack: () -> Unit) {
             Panel {
                 Text(pluralStringResource(R.plurals.apps_count, list.size, list.size), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(6.dp))
-                Hint(stringResource(current.text))
+                Hint(stringResource(if (list.isEmpty()) current.none else current.text))
                 ResultLine(result)
             }
         }
@@ -153,8 +153,8 @@ fun BackgroundScreen(container: AppContainer, onBack: () -> Unit) {
     AppSheetHost(container, open, { open = null }, vm::onDone)
 }
 
-private enum class BackgroundSection(val title: Int, val text: Int) {
-    DOZE(R.string.background_doze, R.string.background_doze_text),
-    AUTOSTART(R.string.background_autostart, R.string.background_autostart_text),
-    RESTRICTED(R.string.background_restricted, R.string.background_restricted_text),
+private enum class BackgroundSection(val title: Int, val text: Int, val none: Int) {
+    DOZE(R.string.background_doze, R.string.background_doze_text, R.string.background_doze_none),
+    AUTOSTART(R.string.background_autostart, R.string.background_autostart_text, R.string.background_autostart_none),
+    RESTRICTED(R.string.background_restricted, R.string.background_restricted_text, R.string.background_restricted_none),
 }

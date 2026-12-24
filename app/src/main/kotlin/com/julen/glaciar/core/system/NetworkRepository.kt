@@ -5,6 +5,7 @@ import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.DnsResolver
+import android.provider.Settings
 import com.julen.glaciar.core.data.GlaciarDao
 import com.julen.glaciar.core.data.HistoryEntry
 import com.julen.glaciar.core.data.HistoryKind
@@ -29,7 +30,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** @param host null = el DNS de la propia red. */
-data class DnsNow(val online: Boolean, val host: String?)
+/** @param strict si Android tiene puesto un servidor fijo. Null = no lo deja leer. */
+data class DnsNow(val online: Boolean, val host: String?, val strict: Boolean?)
 
 data class DataUse(val mobile: Long = 0, val wifi: Long = 0) {
     val total: Long get() = mobile + wifi
@@ -109,7 +111,9 @@ class NetworkRepository(private val context: Context, private val privileged: Pr
         )
     }
 
-    fun dnsNow(): DnsNow = connectivity.activeNetwork.let { DnsNow(it != null, connectivity.getLinkProperties(it)?.privateDnsServerName) }
+    fun dnsNow(): DnsNow = connectivity.activeNetwork.let { DnsNow(it != null, connectivity.getLinkProperties(it)?.privateDnsServerName, isDnsStrict()) }
+
+    private fun isDnsStrict(): Boolean? = try { Settings.Global.getString(context.contentResolver, "private_dns_mode") == "hostname" } catch (_: SecurityException) { null }
 
     /** Tras cambiar el DNS: ¿la red lo usa ya y resuelve nombres? */
     suspend fun works(host: String): Boolean = withTimeoutOrNull(10_000) {

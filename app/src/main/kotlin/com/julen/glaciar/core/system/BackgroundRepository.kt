@@ -6,6 +6,7 @@ import com.julen.glaciar.core.data.HistoryKind
 import com.julen.glaciar.core.shizuku.Op
 import com.julen.glaciar.core.shizuku.OpResult
 import com.julen.glaciar.core.shizuku.Privileged
+import com.julen.glaciar.domain.Autostart
 import com.julen.glaciar.domain.AutostartParser
 import com.julen.glaciar.domain.DozeParser
 import kotlinx.coroutines.NonCancellable
@@ -18,14 +19,16 @@ data class BackgroundAccess(val exempt: Set<String>, val autostart: Set<String>?
 class BackgroundRepository(private val privileged: Privileged, private val apps: AppsRepository, private val dao: GlaciarDao) {
     suspend fun load(): BackgroundAccess? {
         val exempt = privileged.read(Op.READ_DOZE_EXEMPT)?.let(DozeParser::userExempt) ?: return null
-        return BackgroundAccess(exempt, autostart()?.ifEmpty { null })
+        val autostart = privileged.read(Op.READ_AUTOSTART) ?: return null
+        return BackgroundAccess(exempt, AutostartParser.allowed(autostart))
     }
 
-    private suspend fun autostart(): Set<String>? =
-        privileged.read(Op.READ_AUTOSTART)?.let(AutostartParser::packages)
+    /** De esta app y este usuario: la lista de todas mezcla las copias de «apps duales». */
+    private suspend fun autostart(packageName: String): Autostart? =
+        privileged.onPackage(Op.AUTOSTART_STATE, packageName).takeIf { it.ok }?.detail?.let(AutostartParser::state)
 
     /** Si [packageName] puede arrancar sola. Null si este móvil no lo gestiona: entonces puede. */
-    suspend fun canAutostart(packageName: String): Boolean? = autostart()?.ifEmpty { null }?.contains(packageName)
+    suspend fun canAutostart(packageName: String): Boolean? = autostart(packageName)?.isOn
 
     /** Cada cambio se da por bueno solo si al volver a leer la lista el sistema lo confirma. */
     suspend fun setExempt(packageName: String, label: String, on: Boolean): OpResult = withContext(NonCancellable) {
@@ -38,9 +41,8 @@ class BackgroundRepository(private val privileged: Privileged, private val apps:
     suspend fun setAutostart(packageName: String, label: String, on: Boolean): OpResult = withContext(NonCancellable) {
         if (!on) apps.blocker(packageName)?.let { return@withContext OpResult(false, it) }
         val result = privileged.onPackage(if (on) Op.AUTOSTART_ON else Op.AUTOSTART_OFF, packageName)
-        // Una lista vacía es lo mismo que contesta un móvil que no sabe de qué le hablan: no prueba que se haya quitado.
-        val now = autostart()
-        finish(result.ok && !now.isNullOrEmpty() && (packageName in now) == on, result, label, HistoryKind.AUTOSTART.takeIf { !on })
+        val now = autostart(packageName)
+        finish(result.ok && now != null && (if (on) now.isOn else now.isOff), result, label, HistoryKind.AUTOSTART.takeIf { !on })
     }
 
     private suspend fun finish(verified: Boolean, result: OpResult, label: String, kind: HistoryKind?): OpResult {

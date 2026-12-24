@@ -28,6 +28,15 @@ class KnobsTest {
         assertNull(option(KnobId.STEADY_REFRESH, "60")?.option)
     }
 
+    @Test fun `si los hercios los lleva HyperOS no se ofrece un minimo que ignora`() {
+        val min = mapOf<SettingKey, String?>(SettingsAllowList.minRefreshKey to "0")
+        assertEquals("0", Knobs.read(knob(KnobId.STEADY_REFRESH), min)?.option)
+        for (key in SettingsAllowList.vendorRefreshKeys) assertNull(Knobs.read(knob(KnobId.STEADY_REFRESH), min + (key to "120")), key.name)
+        assertFalse(Knobs.vendorRunsRefresh(min + (SettingKey(SettingsTable.SYSTEM, "peak_refresh_rate") to "120")), "esa la tiene cualquier Android")
+        val now = readings("0", "2", "0.5", "300", "60000") - KnobId.STEADY_REFRESH
+        assertFalse(KnobId.STEADY_REFRESH in Profiles.changes(profile(ProfileId.FLUID), states(), now, emptySet()).knobs)
+    }
+
     @Test fun `todas las opciones se pueden escribir y los valores reales del movil devolver`() {
         for (knob in Knobs.all(120)) for (option in knob.options) for ((key, value) in knob.values(option)) assertTrue(SettingsAllowList.canWrite(key, value), "$key=$value")
         for (tweak in Tweaks.all) for (t in tweak.targets) assertTrue(SettingsAllowList.canWrite(t.key, t.value), "${t.key}")
@@ -170,6 +179,16 @@ class KnobsTest {
         assertTrue(Profiles.changes(profile(ProfileId.SAVER), states(), noMotion, emptySet()).knobs.isEmpty(), "sin saber cuánto hay no promete bajarlo")
         val saver = Profiles.changes(profile(ProfileId.SAVER), states(), now + (KnobId.SCREEN_OFF to KnobReading("15000", "15000")), emptySet())
         assertEquals(0, saver.count, "15 s ya es menos que 30")
+    }
+
+    @Test fun `si se cumplen varios modos manda el ultimo elegido`() {
+        // En HyperOS no hay mínimo de pantalla: tras «Máxima fluidez», «Equilibrado» no tiene nada que cambiar.
+        val now = readings("0", "2", "0.5", "250", "60000") - KnobId.STEADY_REFRESH
+        val met = ProfileId.entries.filter { Profiles.changes(profile(it), states(), now, emptySet()).count == 0 }.toSet()
+        assertEquals(setOf(ProfileId.FLUID, ProfileId.BALANCED), met)
+        assertEquals(ProfileId.BALANCED, Profiles.active(met, ProfileId.BALANCED)); assertEquals(ProfileId.FLUID, Profiles.active(met, ProfileId.FLUID))
+        assertEquals(ProfileId.FLUID, Profiles.active(met, null)); assertEquals(ProfileId.FLUID, Profiles.active(met, ProfileId.SAVER), "el elegido ya no se cumple")
+        assertNull(Profiles.active(emptySet(), ProfileId.FLUID))
     }
 
     @Test fun `un modo solo quita lo que puso Glaciar`() {

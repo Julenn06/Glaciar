@@ -94,7 +94,7 @@ private suspend fun inspect(container: AppContainer, context: Context): List<Che
         add(Check(R.string.tool_battery, context.getString(R.string.compat_usage), usage?.let { context.getString(R.string.compat_apps, it.byUid.size) } ?: unread, usage != null))
         if (background != null) {
             add(Check(R.string.tool_background, context.getString(R.string.background_doze), context.getString(R.string.compat_apps, background.exempt.size), true))
-            add(Check(R.string.tool_background, context.getString(R.string.background_autostart), background.autostart?.let { context.getString(R.string.compat_apps, it.size) } ?: none, background.autostart != null))
+            add(Check(R.string.tool_background, context.getString(R.string.background_autostart), if (background.autostart != null) context.getString(R.string.compat_readable) else none, background.autostart != null))
         }
         add(Check(R.string.tool_games, context.getString(R.string.compat_games), if (games) context.getString(R.string.compat_yes) else if (shizuku == null) unread else none, games))
         add(Check(R.string.group_control, context.getString(R.string.tool_firewall), if (firewall != null) context.getString(R.string.compat_readable) else unread, firewall != null))
@@ -111,7 +111,12 @@ private suspend fun inspect(container: AppContainer, context: Context): List<Che
         }
         if (states != null) container.tweaks.knobs.forEach { knob ->
             val now = states.knobs[knob.id]
-            add(Check(R.string.tool_hidden, context.getString(knob.id.title), now?.let { knob.id.label(context, it) } ?: if (states.cooling && knob.id == KnobId.STEADY_REFRESH) context.getString(R.string.compat_cooling) else none, now != null))
+            add(Check(R.string.tool_hidden, context.getString(knob.id.title), now?.let { knob.id.label(context, it) } ?: when {
+                knob.id != KnobId.STEADY_REFRESH -> none
+                states.vendorRefresh -> context.getString(R.string.compat_vendor)
+                states.cooling -> context.getString(R.string.compat_cooling)
+                else -> none
+            }, now != null))
         }
         add(Check(R.string.tool_hidden, context.getString(R.string.cap_short), when { cap == null -> unreadNow; cap.lifted -> context.getString(R.string.cap_off); cap.limit == null -> none; else -> context.getString(R.string.cap_on, cap.limit) }, cap?.limit != null))
         add(Check(R.string.tool_hidden, context.getString(R.string.tool_display), display?.let { "${it.size.width} × ${it.size.height} · ${it.dpi} dpi" } ?: unreadNow, display != null && container.display.canChange(display)))

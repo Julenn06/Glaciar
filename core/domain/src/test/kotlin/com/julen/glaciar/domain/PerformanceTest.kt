@@ -13,8 +13,12 @@ class PerformanceTest {
         val steady = List(180) { 100.0 }
         assertEquals(StressScore(100, null), score(steady))
         assertEquals(StressScore(100, null), score(steady.mapIndexed { i, v -> if (i == 3 || i == 170) 10.0 else v }))
-        assertEquals(StressScore(70, 101), score(List(100) { 100.0 } + List(80) { 70.0 }), "segundos reales, con el calentamiento")
+        assertEquals(StressScore(70, 103), score(List(100) { 100.0 } + List(80) { 70.0 }), "segundos reales, con el calentamiento")
         assertNull(score(List(180) { 0.0 }))
+    }
+
+    @Test fun `un tiron de unos segundos no es empezar a frenar`() {
+        for (at in listOf(0, 60, 173)) assertEquals(StressScore(100, null), score(List(180) { if (it in at until at + 7) 50.0 else 100.0 }), "en el segundo $at")
     }
 
     @Test fun `un rendimiento a trompicones tambien es frenar`() {
@@ -37,7 +41,9 @@ class PerformanceTest {
         assertEquals(StressRules.Stop.BATTERY_HOT, StressRules.mustStop(45f, 0, 50, charging = false))
         assertEquals(StressRules.Stop.THERMAL, StressRules.mustStop(30f, 3, 50, charging = false))
         assertEquals(StressRules.Stop.BATTERY_LOW, StressRules.mustStop(30f, 0, 19, charging = false))
-        assertNull(StressRules.mustStop(30f, 0, 19, charging = true))
+        assertEquals(StressRules.Stop.CHARGING, StressRules.mustStop(30f, 0, 80, charging = true))
+        assertNull(StressRules.mustStop(30f, 0, 50, charging = false, skinC = 44.9f))
+        assertEquals(StressRules.Stop.SKIN_HOT, StressRules.mustStop(30f, 0, 50, charging = false, skinC = 45f))
         assertEquals(StressRules.Stop.NO_SENSOR, StressRules.mustStop(null, 0, 50, charging = false))
         assertEquals(StressRules.Stop.SAVING, StressRules.mustStop(30f, 0, 50, charging = false, saving = true))
     }

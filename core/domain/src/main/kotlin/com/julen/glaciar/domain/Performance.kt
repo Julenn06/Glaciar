@@ -11,22 +11,29 @@ object StressRules {
     const val MIN_BATTERY = 20
     /** Por encima de esto el calor empieza a desgastar la batería. */
     const val MAX_BATTERY_C = 45f
+    /** Lo que se toca: con más ya molesta en la mano. */
+    const val MAX_SKIN_C = 45f
     /** PowerManager.THERMAL_STATUS_SEVERE: Android ya está recortando mucho. */
     const val MAX_STATUS = 3
+    /** Con los sensores de Shizuku sin contestar este tiempo, ya no se sabe a cuánto está la carcasa. */
+    const val SENSOR_AGE_S = 10
     private const val EDGE = 15
     private const val SLOW = 0.90
     private const val UNEVEN = 1.10
 
-    enum class Stop { BATTERY_HOT, THERMAL, BATTERY_LOW, NO_SENSOR, SAVING }
+    enum class Stop { BATTERY_HOT, SKIN_HOT, THERMAL, BATTERY_LOW, NO_SENSOR, SENSOR_LOST, SAVING, CHARGING }
 
     /** Motivo para parar ya, o para no empezar. Sin saber la temperatura de la batería no se calienta el móvil a propósito. */
-    fun mustStop(batteryC: Float?, thermalStatus: Int, level: Int?, charging: Boolean, saving: Boolean = false): Stop? = when {
+    fun mustStop(batteryC: Float?, thermalStatus: Int, level: Int?, charging: Boolean, saving: Boolean = false, skinC: Float? = null): Stop? = when {
         // El modo frío y el ahorro de batería frenan el procesador a propósito: se mediría el freno, no el móvil.
         saving -> Stop.SAVING
+        // Cargar calienta por su cuenta: se sumarían los dos calores y el resultado no diría nada del móvil.
+        charging -> Stop.CHARGING
         batteryC == null -> Stop.NO_SENSOR
         batteryC >= MAX_BATTERY_C -> Stop.BATTERY_HOT
+        skinC != null && skinC >= MAX_SKIN_C -> Stop.SKIN_HOT
         thermalStatus >= MAX_STATUS -> Stop.THERMAL
-        level != null && level < MIN_BATTERY && !charging -> Stop.BATTERY_LOW
+        level != null && level < MIN_BATTERY -> Stop.BATTERY_LOW
         else -> null
     }
 
@@ -52,8 +59,9 @@ object StressRules {
         if (samples.size < DURATION_S || isUneven(samples)) return null
         val start = start(samples) ?: return null
         val end = median(samples.takeLast(EDGE).map { it.work }) ?: return null
-        // Primer momento en que cinco segundos, en su mediana, bajan del 90 %: a partir de ahí se nota.
-        val slowed = samples.windowed(5).firstOrNull { w -> median(w.map { it.work })!! < start * SLOW }?.first()?.second
+        // Primer segundo por debajo del 90 % dentro de un cuarto de minuto que, en su mediana, también lo está. Con menos,
+        // cualquier tirón de otra app pasaría por calor.
+        val slowed = samples.windowed(EDGE).firstOrNull { w -> median(w.map { it.work })!! < start * SLOW }?.first { it.work < start * SLOW }?.second
         return StressScore((end * 100 / start).toInt().coerceIn(1, 100), slowed)
     }
 }

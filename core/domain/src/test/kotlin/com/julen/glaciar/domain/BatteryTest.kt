@@ -53,9 +53,26 @@ class BatteryTest {
 
     @Test fun `listas de excepciones y autoarranque`() {
         assertEquals(setOf("com.a.b"), DozeParser.userExempt("system-excidle,com.android.vending,10155\nuser,com.a.b,10240\nuser,;rm,1"))
-        assertEquals(setOf("com.a.b"), AutostartParser.packages("com.a.b\nNo operations.\n"))
-        assertTrue(AutostartParser.packages("No operations.").isEmpty())
-        assertTrue(AutostartParser.packages("java.lang.IllegalArgumentException: Bad operation #10008\n\tat android.os.Binder.execTransact(Binder.java:1301)").isEmpty())
+        assertEquals(setOf("com.a.b"), AutostartParser.allowed("com.a.b\n--\nNo operations.\n"))
+        assertNull(AutostartParser.allowed("No operations.\n--\nNo operations."))
+        assertNull(AutostartParser.allowed("java.lang.IllegalArgumentException: Bad operation #10008\n\tat android.os.Binder.execTransact(Binder.java:1301)\n--\n"))
+        assertNull(AutostartParser.allowed("com.a"), "sin las dos lecturas no se afirma nada")
+    }
+
+    @Test fun `la lista de autoarranque es la que ensena HyperOS`() {
+        assertEquals(setOf("com.sys", "com.c"), AutostartParser.allowed("com.sys\ncom.b\n--\ncom.sys\ncom.c"))
+        assertEquals(setOf("com.sys", "com.a"), AutostartParser.allowed("com.sys\ncom.a\n--\nError: Unknown operation string: 10053"), "un MIUI antiguo solo tiene la primera")
+    }
+
+    @Test fun `autoarranque a medias no cuenta como hecho`() {
+        fun state(first: String, second: String) = AutostartParser.state("MIUIOP(10008): $first; time=+1d1h4m19s204ms ago\n--\nMIUIOP(10053): $second")!!
+        assertTrue(state("allow", "allow").isOn); assertTrue(state("ignore", "ignore").isOff)
+        for (half in listOf(state("allow", "ignore"), state("ignore", "allow"))) { assertFalse(half.isOn); assertFalse(half.isOff) }
+        val old = AutostartParser.state("MIUIOP(10008): ignore\n--\nError: Unknown operation string: 10053")!!
+        assertTrue(old.isOff); assertNull(old.second)
+        assertTrue(AutostartParser.state("MIUIOP(10008): ignore\n--\nNo operations.\nDefault mode: ignore")!!.isOff)
+        for (unsure in listOf("", "MIUIOP(10008): ignore", "MIUIOP(10008): ignore\n--\n", "\n--\nMIUIOP(10053): ignore", "Error: Unknown operation string: 10008\n--\nError: Unknown operation string: 10053"))
+            assertNull(AutostartParser.state(unsure), "una lectura que falla no puede parecer un cambio hecho: $unsure")
     }
 }
 

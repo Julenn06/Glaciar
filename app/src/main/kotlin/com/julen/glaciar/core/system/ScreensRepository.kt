@@ -1,11 +1,13 @@
 package com.julen.glaciar.core.system
 
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.os.Bundle
 import android.provider.Settings
 import com.julen.glaciar.core.data.Preferences
@@ -13,6 +15,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserException
+import java.io.IOException
 
 /** Una forma de llegar a una pantalla. Cada versión de HyperOS las mueve: por eso cada una tiene varias. */
 sealed interface Door {
@@ -26,23 +31,26 @@ enum class PageGroup { SCREEN, SPEED, POWER, DEVELOPER, INSIDE, PRIVACY }
 
 private fun center(activity: String) = Door.Screen("com.miui.securitycenter", "com.miui.$activity")
 private fun settings(activity: String) = Door.Screen("com.android.settings", "com.android.settings.$activity")
+private fun misettings(activity: String) = Door.Screen("com.xiaomi.misettings", "com.xiaomi.misettings.$activity")
 private fun action(name: String) = Door.Action(name)
 
 /** Pantallas útiles a las que cuesta llegar. El nombre se guarda en favoritos: no renombrar. */
 enum class HiddenPage(val group: PageGroup, vararg val doors: Door) {
     REFRESH_RATE(
-        PageGroup.SCREEN, action("miui.intent.action.SCREEN_REFRESH"), Door.Screen("com.xiaomi.misettings", "com.xiaomi.misettings.display.RefreshRate.RefreshRateActivity"),
+        PageGroup.SCREEN, action("miui.intent.action.SCREEN_REFRESH"), misettings("display.RefreshRate.RefreshRateActivity"),
         settings("display.ScreenFpsActivity"),
     ),
-    RESOLUTION(PageGroup.SCREEN, settings("display.ScreenResolutionDialogActivity")),
+    REFRESH_BY_APP(PageGroup.SCREEN, misettings("display.RefreshRate.HighRefreshOptionsActivity")),
+    COLOUR(PageGroup.SCREEN, misettings("display.ScreenExpertActivity")),
     IMAGE_ENGINE(PageGroup.SCREEN, settings("display.ScreenEnhanceEngineActivity"), settings("display.ScreenEnhanceEngineMemcActivity")),
-    ANTI_FLICKER(PageGroup.SCREEN, Door.Screen("com.xiaomi.misettings", "com.xiaomi.misettings.display.AntiFlickerMode.AntiFlickerActivity")),
     EXTRA_DIM(PageGroup.SCREEN, settings("Settings\$ReduceBrightColorsSettingsActivity"), action("android.settings.REDUCE_BRIGHT_COLORS_SETTINGS")),
 
     GAME_TURBO(PageGroup.SPEED, center("gamebooster.ui.GameBoosterMainActivity"), action("com.miui.gamebooster.action.ACCESS_MAINACTIVITY")),
     GAME_PERFORMANCE(PageGroup.SPEED, center("gamebooster.ui.PerformanceTabActivity")),
     MEMORY_EXTENSION(PageGroup.SPEED, action("miui.intent.action.MEMORY_EXTENSION")),
-    ALL_APPS(PageGroup.SPEED, action(Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)),
+    MEMORY_BY_APP(PageGroup.SPEED, settings("Settings\$AppMemoryUsageActivity")),
+    // La acción de Android la recoge el gestor de HyperOS, que no enseña las del sistema.
+    ALL_APPS(PageGroup.SPEED, settings("Settings\$ManageApplicationsActivity"), action(Settings.ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS)),
 
     APP_SAVER(
         PageGroup.POWER, Door.Screen("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"),
@@ -51,6 +59,10 @@ enum class HiddenPage(val group: PageGroup, vararg val doors: Door) {
     AUTOSTART(PageGroup.POWER, center("permcenter.autostart.AutoStartManagementActivity")),
     POWER_MODES(PageGroup.POWER, center("powercenter.PowerMainActivity"), action(Intent.ACTION_POWER_USAGE_SUMMARY)),
     CHARGING(PageGroup.POWER, center("powercenter.charge.ChargeFeatureActivity"), action("com.miui.powercenter.FAST_CHARGE")),
+    BATTERY_CARE(PageGroup.POWER, center("powercenter.nightcharge.ChargerProtectActivity")),
+    POWER_SCHEDULE(PageGroup.POWER, center("powercenter.bootshutdown.PowerShutdownOnTime")),
+    EXACT_ALARMS(PageGroup.POWER, settings("Settings\$AlarmsAndRemindersActivity"), action(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)),
+    WAKE_SCREEN(PageGroup.POWER, settings("Settings\$TurnScreenOnSettingsActivity")),
     DOZE_LIST(PageGroup.POWER, action(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)),
 
     DEVELOPER(PageGroup.DEVELOPER, Door.Developer(null)),
@@ -68,10 +80,12 @@ enum class HiddenPage(val group: PageGroup, vararg val doors: Door) {
     RADIO_INFO(PageGroup.INSIDE, Door.Screen("com.android.phone", "com.android.phone.settings.RadioInfo"), settings("RadioInfo")),
     BATTERY_INFO(PageGroup.INSIDE, settings("BatteryInfo")),
     NOTICE_HISTORY(PageGroup.INSIDE, action("android.settings.NOTIFICATION_HISTORY")),
-    WIFI_CALLING(PageGroup.INSIDE, action("android.settings.WIFI_CALLING_SETTINGS")),
+    VENDOR_FIREWALL(PageGroup.INSIDE, center("networkassistant.ui.activity.FirewallActivity")),
+    LINK_TURBO(PageGroup.INSIDE, settings("wifi.linkturbo.WifiLinkTurboSettings")),
 
     ADS_ID(PageGroup.PRIVACY, action("com.google.android.gms.settings.ADS_PRIVACY")),
-    REVOCATION(PageGroup.PRIVACY, action("miui.intent.action.APP_PERM_EDITOR_PRIVATE"), center("permcenter.privacymanager.SpecialPermissionInterceptActivity")),
+    VENDOR_ADS(PageGroup.PRIVACY, settings("ad.AdServiceSettings")),
+    DIAGNOSTICS(PageGroup.PRIVACY, settings("UsageAndDiagnosticsActivity")),
     OVERLAYS(PageGroup.PRIVACY, action(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)),
     WRITE_SETTINGS(PageGroup.PRIVACY, action(Settings.ACTION_MANAGE_WRITE_SETTINGS)),
     NOTICE_ACCESS(PageGroup.PRIVACY, action(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
@@ -106,7 +120,9 @@ class ScreensRepository(private val context: Context, private val preferences: P
 
     /** Las que hay en este móvil, con la forma de abrir cada una. */
     suspend fun available(): Map<HiddenPage, Intent> = withContext(io) {
-        HiddenPage.entries.mapNotNull { page -> page.doors.firstNotNullOfOrNull(::intent)?.let { page to it } }.toMap()
+        // Sin poder comprobar una fila no se ofrece: queda la pantalla completa.
+        val rows = developerRows().orEmpty()
+        HiddenPage.entries.filter { page -> page.doors.all { it !is Door.Developer || it.key == null || it.key in rows } }.mapNotNull { page -> page.doors.firstNotNullOfOrNull(::intent)?.let { page to it } }.toMap()
     }
 
     private fun intent(door: Door): Intent? = when (door) {
@@ -114,9 +130,22 @@ class ScreensRepository(private val context: Context, private val preferences: P
         is Door.Action -> Intent(door.name).takeIf(::opens)
         is Door.Developer -> Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).takeIf(::opens)?.apply {
             // Lo mismo que hace el buscador de Ajustes para bajar hasta una fila y resaltarla.
-            if (door.key != null) putExtra(ROW, door.key).putExtra(ARGUMENTS, Bundle().apply { putString(ROW, door.key) })
+            // Con la pantalla ya abierta no baja: por eso se empieza de cero.
+            if (door.key != null) putExtra(ROW, door.key).putExtra(ARGUMENTS, Bundle().apply { putString(ROW, door.key) }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }
     }
+
+    /** Filas que tienen aquí las opciones de desarrollador: HyperOS quita varias de Android. Null = no se ha podido saber. */
+    private fun developerRows(): Set<String>? = try {
+        val resources = pm.getResourcesForApplication(SETTINGS)
+        // Es de otra app: no hay identificador con el que compilar.
+        @SuppressLint("DiscouragedApi") val id = resources.getIdentifier("development_settings", "xml", SETTINGS)
+        if (id == 0) null else resources.getXml(id).use { xml ->
+            val keys = HashSet<String>()
+            while (xml.next() != XmlPullParser.END_DOCUMENT) if (xml.eventType == XmlPullParser.START_TAG) xml.getAttributeValue(ANDROID, "key")?.let(keys::add)
+            keys.ifEmpty { null }
+        }
+    } catch (_: PackageManager.NameNotFoundException) { null } catch (_: Resources.NotFoundException) { null } catch (_: XmlPullParserException) { null } catch (_: IOException) { null }
 
     private fun opens(intent: Intent) = pm.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))?.activityInfo?.let(::isOpen) == true
 
@@ -152,6 +181,8 @@ class ScreensRepository(private val context: Context, private val preferences: P
     }
 
     companion object {
+        private const val SETTINGS = "com.android.settings"
+        private const val ANDROID = "http://schemas.android.com/apk/res/android"
         private const val ROW = ":settings:fragment_args_key"
         private const val ARGUMENTS = ":settings:show_fragment_args"
 

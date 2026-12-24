@@ -9,6 +9,7 @@ import android.os.BatteryManager
 import android.os.PowerManager
 import android.os.SystemClock
 import android.os.storage.StorageManager
+import android.provider.Settings
 import com.julen.glaciar.core.shizuku.Op
 import com.julen.glaciar.core.shizuku.Privileged
 import com.julen.glaciar.domain.ThermalParser
@@ -22,6 +23,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
+
+/** Número de arranque del móvil: si cambia, se ha reiniciado. */
+fun Context.bootCount(): Int = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, 0)
 
 data class DeviceStats(
     val memoryTotal: Long,

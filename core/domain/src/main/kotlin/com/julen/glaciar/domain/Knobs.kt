@@ -33,8 +33,15 @@ object Knobs {
         Knob(KnobId.SCREEN_OFF, listOf(SettingKey(SettingsTable.SYSTEM, "screen_off_timeout")), listOf("15000", "30000", "60000", "120000", "300000", "600000"), null),
     )
 
-    /** Null = este móvil no tiene ese ajuste. */
+    /**
+     * HyperOS decide los hercios con sus propias claves y no hace caso al mínimo de Android. Comprobado en un Xiaomi 17
+     * Ultra: con el mínimo a 120 la pantalla baja igual a 60 en reposo, y sin él sube igual a 120 al moverla.
+     */
+    fun vendorRunsRefresh(current: Map<SettingKey, String?>): Boolean = SettingsAllowList.vendorRefreshKeys.any { !current[it].isNullOrEmpty() }
+
+    /** Null = este móvil no tiene ese ajuste, o lo tiene y no le hace caso. */
     fun read(knob: Knob, current: Map<SettingKey, String?>): KnobReading? {
+        if (knob.id == KnobId.STEADY_REFRESH && vendorRunsRefresh(current)) return null
         if (knob.requireExisting && knob.keys.any { current[it] == null }) return null
         val values = knob.keys.map { current[it]?.ifEmpty { null } ?: knob.defaultValue }
         val same = values.first().takeIf { first -> values.all { Tweaks.sameValue(it, first) } } ?: return KnobReading(null, null)
@@ -80,6 +87,12 @@ object Profiles {
             recommended + screenOffExtras + TweakId.NO_WIFI_WAKEUP + TweakId.NO_WINDOW_BLUR, emptySet(),
         ),
     )
+
+    /**
+     * Varios modos se pueden cumplir a la vez: manda el último elegido y, si no, del más ahorrador al normal.
+     * @param met modos a los que no les falta nada.
+     */
+    fun active(met: Set<ProfileId>, last: ProfileId?): ProfileId? = last?.takeIf { it in met } ?: listOf(ProfileId.SAVER, ProfileId.FLUID, ProfileId.BALANCED).firstOrNull { it in met }
 
     fun changes(profile: Profile, tweaks: Map<TweakId, TweakState>, knobs: Map<KnobId, KnobReading>, ours: Set<TweakId>): ProfileChanges {
         val fixed = profile.knobs.filter { (id, value) -> knobs[id]?.let { it.option != value } ?: false }

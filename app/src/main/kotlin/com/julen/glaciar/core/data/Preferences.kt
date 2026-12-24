@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.julen.glaciar.domain.DisplayOverride
 import com.julen.glaciar.domain.DnsMark
 import com.julen.glaciar.domain.KnobId
+import com.julen.glaciar.domain.ProfileId
 import com.julen.glaciar.domain.CopyRecord
 import com.julen.glaciar.domain.CutRecord
 import com.julen.glaciar.domain.Seen
@@ -51,6 +52,8 @@ class Preferences(private val context: Context) {
         val firewallOurs = booleanPreferencesKey("firewall_ours")
         val knobs = stringSetPreferencesKey("chosen_knobs")
         val pinnedScreens = stringSetPreferencesKey("pinned_screens")
+        val profile = stringPreferencesKey("last_profile")
+        val stressBoot = intPreferencesKey("stress_boot")
         val gamesFree = intPreferencesKey("games_uncapped_boot")
         val displayBefore = stringPreferencesKey("display_before")
         val displayTrial = stringPreferencesKey("display_trial")
@@ -114,6 +117,10 @@ class Preferences(private val context: Context) {
         p[K.knobs] = if (value == null) others else others + "$id=$value"
     }.let { }
 
+    /** Último modo elegido en «Ajustes ocultos». */
+    val lastProfile: Flow<ProfileId?> = context.store.data.map { p -> ProfileId.entries.firstOrNull { it.name == p[K.profile] } }.distinctUntilChanged()
+    suspend fun setLastProfile(id: ProfileId) = context.store.edit { it[K.profile] = id.name }.let { }
+
     val pinnedScreens: Flow<Set<String>> = context.store.data.map { it[K.pinnedScreens].orEmpty() }.distinctUntilChanged()
     suspend fun setScreenPinned(id: String, pinned: Boolean) = context.store.edit { p ->
         val now = p[K.pinnedScreens].orEmpty()
@@ -125,6 +132,10 @@ class Preferences(private val context: Context) {
     /** Número de arranque del móvil en el que se quitó. Null = el tope sigue siendo el de Android. */
     suspend fun gamesFreeSince(): Int? = context.store.data.first()[K.gamesFree]
     suspend fun setGamesFree(boot: Int?) = context.store.edit { if (boot == null) it.remove(K.gamesFree) else it[K.gamesFree] = boot }.let { }
+
+    /** Número de arranque en el que empezó una prueba de esfuerzo que aún no ha terminado. */
+    suspend fun stressBoot(): Int? = context.store.data.first()[K.stressBoot]
+    suspend fun setStressBoot(boot: Int?) = context.store.edit { if (boot == null) it.remove(K.stressBoot) else it[K.stressBoot] = boot }.let { }
 
     /** Pantalla que tenía el usuario antes del primer cambio, y la que había antes de la prueba en marcha. */
     suspend fun displayBefore(): DisplayOverride? = context.store.data.first()[K.displayBefore]?.let(DisplayOverride::parse)

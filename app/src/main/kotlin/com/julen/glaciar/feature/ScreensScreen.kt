@@ -238,9 +238,18 @@ private val PageGroup.title get() = when (this) {
 
 internal val HiddenPage.title get() = when (this) {
     HiddenPage.REFRESH_RATE -> R.string.page_refresh_rate
-    HiddenPage.RESOLUTION -> R.string.page_resolution
+    HiddenPage.REFRESH_BY_APP -> R.string.page_refresh_by_app
+    HiddenPage.COLOUR -> R.string.page_colour
+    HiddenPage.MEMORY_BY_APP -> R.string.page_memory_by_app
+    HiddenPage.BATTERY_CARE -> R.string.page_battery_care
+    HiddenPage.POWER_SCHEDULE -> R.string.page_power_schedule
+    HiddenPage.EXACT_ALARMS -> R.string.page_exact_alarms
+    HiddenPage.WAKE_SCREEN -> R.string.page_wake_screen
+    HiddenPage.VENDOR_FIREWALL -> R.string.page_vendor_firewall
+    HiddenPage.LINK_TURBO -> R.string.page_link_turbo
+    HiddenPage.VENDOR_ADS -> R.string.page_vendor_ads
+    HiddenPage.DIAGNOSTICS -> R.string.page_diagnostics
     HiddenPage.IMAGE_ENGINE -> R.string.page_image_engine
-    HiddenPage.ANTI_FLICKER -> R.string.page_anti_flicker
     HiddenPage.EXTRA_DIM -> R.string.page_extra_dim
     HiddenPage.GAME_TURBO -> R.string.page_game_turbo
     HiddenPage.GAME_PERFORMANCE -> R.string.page_game_performance
@@ -264,9 +273,7 @@ internal val HiddenPage.title get() = when (this) {
     HiddenPage.RADIO_INFO -> R.string.page_radio_info
     HiddenPage.BATTERY_INFO -> R.string.page_battery_info
     HiddenPage.NOTICE_HISTORY -> R.string.page_notice_history
-    HiddenPage.WIFI_CALLING -> R.string.page_wifi_calling
     HiddenPage.ADS_ID -> R.string.page_ads_id
-    HiddenPage.REVOCATION -> R.string.page_revocation
     HiddenPage.OVERLAYS -> R.string.page_overlays
     HiddenPage.WRITE_SETTINGS -> R.string.page_write_settings
     HiddenPage.NOTICE_ACCESS -> R.string.page_notice_access
@@ -274,9 +281,18 @@ internal val HiddenPage.title get() = when (this) {
 
 private val HiddenPage.text get() = when (this) {
     HiddenPage.REFRESH_RATE -> R.string.page_refresh_rate_text
-    HiddenPage.RESOLUTION -> R.string.page_resolution_text
+    HiddenPage.REFRESH_BY_APP -> R.string.page_refresh_by_app_text
+    HiddenPage.COLOUR -> R.string.page_colour_text
+    HiddenPage.MEMORY_BY_APP -> R.string.page_memory_by_app_text
+    HiddenPage.BATTERY_CARE -> R.string.page_battery_care_text
+    HiddenPage.POWER_SCHEDULE -> R.string.page_power_schedule_text
+    HiddenPage.EXACT_ALARMS -> R.string.page_exact_alarms_text
+    HiddenPage.WAKE_SCREEN -> R.string.page_wake_screen_text
+    HiddenPage.VENDOR_FIREWALL -> R.string.page_vendor_firewall_text
+    HiddenPage.LINK_TURBO -> R.string.page_link_turbo_text
+    HiddenPage.VENDOR_ADS -> R.string.page_vendor_ads_text
+    HiddenPage.DIAGNOSTICS -> R.string.page_diagnostics_text
     HiddenPage.IMAGE_ENGINE -> R.string.page_image_engine_text
-    HiddenPage.ANTI_FLICKER -> R.string.page_anti_flicker_text
     HiddenPage.EXTRA_DIM -> R.string.page_extra_dim_text
     HiddenPage.GAME_TURBO -> R.string.page_game_turbo_text
     HiddenPage.GAME_PERFORMANCE -> R.string.page_game_performance_text
@@ -300,9 +316,7 @@ private val HiddenPage.text get() = when (this) {
     HiddenPage.RADIO_INFO -> R.string.page_radio_info_text
     HiddenPage.BATTERY_INFO -> R.string.page_battery_info_text
     HiddenPage.NOTICE_HISTORY -> R.string.page_notice_history_text
-    HiddenPage.WIFI_CALLING -> R.string.page_wifi_calling_text
     HiddenPage.ADS_ID -> R.string.page_ads_id_text
-    HiddenPage.REVOCATION -> R.string.page_revocation_text
     HiddenPage.OVERLAYS -> R.string.page_overlays_text
     HiddenPage.WRITE_SETTINGS -> R.string.page_write_settings_text
     HiddenPage.NOTICE_ACCESS -> R.string.page_notice_access_text

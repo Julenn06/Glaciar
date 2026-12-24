@@ -42,6 +42,7 @@ import com.julen.glaciar.core.system.StressTest
 import com.julen.glaciar.core.system.TweaksRepository
 import com.julen.glaciar.core.system.VideoCompressor
 import com.julen.glaciar.core.system.VideosRepository
+import com.julen.glaciar.core.system.bootCount
 import com.julen.glaciar.core.update.Updater
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -87,7 +88,7 @@ class AppContainer(val context: Context) {
     val notices by lazy { NoticesRepository(context, privileged, apps, dao, preferences, io) }
     val privacy by lazy { PrivacyRepository(context, privileged, apps, dao, io) }
     val games by lazy { GamesRepository(context, privileged, apps, dao, preferences, io) }
-    val stress by lazy { StressTest(monitor, dao) }
+    val stress by lazy { StressTest(monitor, dao, preferences, context::bootCount) }
     /** Lo más que da la pantalla, no a lo que va ahora. */
     val maxHz: Int by lazy {
         context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.supportedModes?.maxOfOrNull { it.refreshRate }?.roundToInt() ?: 60
@@ -125,6 +126,7 @@ class GlaciarApp : Application() {
                     // Por separado: que falle uno no puede dejar el otro sin intentar, ni que no se reintente al reconectar.
                     attempt("modo frío") { container.cooling.recover() }
                     attempt("DNS") { container.tweaks.recover() }
+                    attempt("mínimo de pantalla") { container.tweaks.dropIgnored() }
                     attempt("cortafuegos") { container.firewall.restore() }
                     attempt("juegos") { container.games.restoreCap() }
                     attempt("pantalla") { container.display.recover() }

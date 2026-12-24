@@ -85,6 +85,7 @@ class HiddenViewModel(private val container: AppContainer) : ViewModel() {
     val state = MutableStateFlow(HiddenState())
     val knobs = container.tweaks.knobs
     val profiles = Profiles.all(container.maxHz)
+    val lastProfile = container.preferences.lastProfile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val knobsOurs = container.tweaks.knobsChangedByUs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     fun refresh() { read({ state.update { it.copy(unreadable = it.settings == null) } }) { reload() } }
@@ -98,7 +99,11 @@ class HiddenViewModel(private val container: AppContainer) : ViewModel() {
 
     fun changes(profile: Profile, settings: SettingsSnapshot): ProfileChanges = Profiles.changes(profile, settings.tweaks, settings.knobs, settings.ours)
 
-    fun apply(changes: ProfileChanges) = change { HiddenResult.Changed(container.tweaks.apply(changes), changes.count) }
+    fun apply(id: ProfileId, changes: ProfileChanges) = change {
+        container.preferences.setLastProfile(id)
+        // Sin nada que cambiar, elegirlo ya es tenerlo.
+        if (changes.count == 0) null else HiddenResult.Changed(container.tweaks.apply(changes), changes.count)
+    }
     fun apply(tweak: Tweak) = change { HiddenResult.Changed(container.tweaks.apply(listOf(tweak)).count, 1) }
     fun set(id: KnobId, option: String) = change { HiddenResult.Changed(if (container.tweaks.set(id, option)) 1 else 0, 1) }
     fun undo(id: TweakId) = change { HiddenResult.Undone(container.tweaks.undo(id)) }
@@ -134,6 +139,7 @@ class HiddenViewModel(private val container: AppContainer) : ViewModel() {
 fun HiddenScreen(container: AppContainer, onBack: () -> Unit) {
     val vm = viewModel { HiddenViewModel(container) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val lastProfile by vm.lastProfile.collectAsStateWithLifecycle()
     val knobsOurs by vm.knobsOurs.collectAsStateWithLifecycle()
     val access = rememberAccess(container)
     val context = LocalContext.current
@@ -154,16 +160,18 @@ fun HiddenScreen(container: AppContainer, onBack: () -> Unit) {
         }
         val lost = settings.lostTweaks.size + settings.lostKnobs.size
         if (lost > 0) item("lost") { LostCard(settings, lost, state.busy, { vm.reapply(settings) }, { vm.accept(settings) }) }
-        // Del más ahorrador al normal: si se cumplen varios a la vez, manda el que más pide.
-        val active = listOf(ProfileId.SAVER, ProfileId.FLUID, ProfileId.BALANCED).firstOrNull { id -> vm.changes(vm.profiles.first { it.id == id }, settings).count == 0 }
+        val active = Profiles.active(vm.profiles.filter { vm.changes(it, settings).count == 0 }.map { it.id }.toSet(), lastProfile)
         item("profiles") {
             Panel {
                 Text(stringResource(R.string.profiles_title), style = MaterialTheme.typography.titleLarge)
                 Hint(stringResource(R.string.profiles_text), Modifier.padding(top = 6.dp, bottom = 8.dp))
                 vm.profiles.forEach { profile ->
                     ListRow(
-                        stringResource(profile.id.title), stringResource(profile.id.text), checked = profile.id == active, single = true,
-                        onClick = { if (!state.busy && profile.id != active) openProfile = profile },
+                        stringResource(profile.id.title), stringResource(if (profile.id == ProfileId.FLUID && settings.vendorRefresh) R.string.profile_fluid_vendor else profile.id.text), checked = profile.id == active, single = true,
+                        onClick = {
+                            val changes = vm.changes(profile, settings)
+                            if (!state.busy && profile.id != active) { if (changes.count == 0) vm.apply(profile.id, changes) else openProfile = profile }
+                        },
                     )
                 }
                 ResultLine(result)
@@ -211,7 +219,7 @@ fun HiddenScreen(container: AppContainer, onBack: () -> Unit) {
         KnobSheet(knob, now, { openKnob = null }) { option -> vm.set(id, option) }
     }
     openProfile?.let { profile ->
-        if (settings != null) ProfileSheet(profile, vm.changes(profile, settings), { openProfile = null }) { vm.apply(it) }
+        if (settings != null) ProfileSheet(profile, vm.changes(profile, settings), { openProfile = null }) { vm.apply(profile.id, it) }
     }
     if (confirmUndo) Confirm(stringResource(R.string.undo_everything), stringResource(R.string.undo_everything_text), stringResource(R.string.undo), vm::undoAll, { confirmUndo = false })
 }

@@ -154,7 +154,8 @@ class CoolingController(
 
     private fun mark(action: CoolingAction) = _session.update { it?.copy(actions = it.actions + action) }
 
-    private fun displayHz(): Int = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.mode?.refreshRate?.roundToInt() ?: 0
+    /** Los hercios a los que se dibuja, no los del modo: HyperOS baja a 60 sin salir del modo de 120. */
+    private fun displayHz(): Int = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate?.roundToInt() ?: 0
 
     private suspend fun awaitSaver(on: Boolean): Boolean = withTimeoutOrNull(SAVER_MS) { while (monitor.readStats().powerSave != on) delay(200); true } ?: false
 

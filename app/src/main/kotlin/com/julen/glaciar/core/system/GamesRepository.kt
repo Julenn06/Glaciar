@@ -3,7 +3,6 @@ package com.julen.glaciar.core.system
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.provider.Settings
 import com.julen.glaciar.core.data.GlaciarDao
 import com.julen.glaciar.core.data.HistoryEntry
 import com.julen.glaciar.core.data.HistoryKind
@@ -60,7 +59,7 @@ class GamesRepository(private val context: Context, private val privileged: Priv
         return true
     }
 
-    private fun bootCount(): Int = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
+    private fun bootCount(): Int = context.bootCount()
 
     /** Null devuelve el juego a como venía. Solo cuenta si al releerlo Android dice lo mismo. */
     suspend fun set(app: AppInfo, profile: GameProfile?): Boolean = withContext(NonCancellable) {

@@ -1,24 +1,21 @@
 package com.julen.glaciar.feature
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -28,13 +25,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.julen.glaciar.AppContainer
 import com.julen.glaciar.R
 import com.julen.glaciar.core.system.SettingsSnapshot
-import com.julen.glaciar.domain.DnsOutcome
 import com.julen.glaciar.domain.Tweak
 import com.julen.glaciar.domain.TweakGroup
 import com.julen.glaciar.domain.TweakId
 import com.julen.glaciar.domain.TweakState
 import com.julen.glaciar.domain.Tweaks
 import com.julen.glaciar.domain.UnusedApps
+import com.julen.glaciar.ui.component.Chips
 import com.julen.glaciar.ui.component.Failed
 import com.julen.glaciar.ui.component.GlassButton
 import com.julen.glaciar.ui.component.GlassList
@@ -46,6 +43,7 @@ import com.julen.glaciar.ui.component.ResultLine
 import com.julen.glaciar.ui.component.ScreenTitle
 import com.julen.glaciar.ui.component.SectionTitle
 import com.julen.glaciar.ui.component.SoftButton
+import com.julen.glaciar.ui.component.Toggle
 import com.julen.glaciar.ui.glass.Panel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,9 +54,16 @@ import kotlinx.coroutines.launch
 
 data class TuneState(
     val settings: SettingsSnapshot? = null,
+    /** Aplicando varios a la vez. */
     val busy: Boolean = false,
-    val applied: Int? = null,
-    val undoFailed: Boolean = false,
+    /** Interruptores a medio cambiar y a qué lado van: se ven ya donde se han puesto. */
+    val working: Map<TweakId, Boolean> = emptyMap(),
+    /** Los que el móvil no ha aceptado, con lo que ha pasado. */
+    val failed: Map<TweakId, Int> = emptyMap(),
+    /** Lo último que se ha pedido para varios a la vez. */
+    val result: HiddenResult? = null,
+    /** Hay algo fuera de los ajustes que también habría que devolver: la pantalla o el tope de los juegos. */
+    val othersChanged: Boolean = false,
     /** Shizuku está listo pero no se han podido leer los ajustes. */
     val unreadable: Boolean = false,
     /** Apps que se usan de verdad y siguen sin compilar; null mientras se consulta. */
@@ -70,17 +75,15 @@ data class TuneState(
     val stopped: Boolean = false,
     /** Apps que Android ha dejado igual por no tener aún perfil de uso. */
     val withoutProfile: Int = 0,
-    val dns: DnsOutcome? = null,
 )
 
 class TuneViewModel(private val container: AppContainer) : ViewModel() {
     val state = MutableStateFlow(TuneState())
-    val ours = container.tweaks.changedByUs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    val knobsOurs = container.tweaks.knobsChangedByUs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     private var compileJob: Job? = null
 
     fun refresh() { read({ state.update { it.copy(unreadable = it.settings == null) } }) {
-        val settings = container.tweaks.snapshot()
-        state.update { it.copy(settings = settings ?: it.settings, unreadable = settings == null) }
+        reload()
         if (state.value.compiling == null) loadSlowApps()
     } }
 
@@ -93,24 +96,48 @@ class TuneViewModel(private val container: AppContainer) : ViewModel() {
         state.update { it.copy(slowApps = used.map { a -> a.packageName }) }
     }
 
-    fun apply(tweaks: List<Tweak>) = change {
-        val result = container.tweaks.apply(tweaks)
-        state.update { it.copy(applied = result.count, dns = result.dns) }
+    private suspend fun reload() {
+        val settings = container.tweaks.snapshot()
+        val others = container.hasOtherChanges()
+        state.update { it.copy(settings = settings ?: it.settings, unreadable = settings == null, othersChanged = others) }
     }
 
-    fun undo(id: TweakId) = change {
-        val ok = container.tweaks.undo(id)
-        state.update { it.copy(undoFailed = !ok) }
-    }
-
-    private fun change(block: suspend () -> Unit) {
-        if (state.value.busy) return
-        state.update { it.copy(busy = true, applied = null, dns = null, undoFailed = false) }
+    /** Un toque y puesto; otro y quitado. Se pueden tocar varios seguidos: el repositorio los hace en orden. */
+    fun flip(id: TweakId, on: Boolean) {
+        if (state.value.busy || id in state.value.working) return
+        state.update { it.copy(working = it.working + (id to on), failed = it.failed - id, result = null) }
         container.scope.launch {
             try {
-                block()
+                val result = container.tweaks.set(id, on)
                 val settings = container.tweaks.snapshot()
-                state.update { it.copy(settings = settings ?: it.settings) }
+                // Sin poder releer no se sabe cómo ha quedado: se dice eso, y no que el móvil lo haya rechazado.
+                val refused = result.checked && !result.ok
+                state.update {
+                    it.copy(
+                        settings = settings ?: it.settings, unreadable = settings == null,
+                        failed = if (refused) it.failed + (id to (result.dns?.message ?: R.string.hidden_failed)) else it.failed,
+                    )
+                }
+            } finally {
+                state.update { it.copy(working = it.working - id) }
+            }
+        }
+    }
+
+    fun apply(tweaks: List<Tweak>) = change { HiddenResult.Changed(container.tweaks.apply(tweaks).count, tweaks.size) }
+    fun reapply(settings: SettingsSnapshot) = change { HiddenResult.Changed(container.tweaks.reapply(settings), settings.lostTweaks.size + settings.lostKnobs.size) }
+    fun accept(settings: SettingsSnapshot) = change { if (container.tweaks.accept(settings)) null else HiddenResult.Changed(0, 1) }
+    fun undoAll() = change { HiddenResult.Undone(container.undoEverything()) }
+
+    /** El resultado sale a la vez que los interruptores ya cambiados: antes diría «aplicados» con la lista de antes. */
+    private fun change(block: suspend () -> HiddenResult?) {
+        if (state.value.busy || state.value.working.isNotEmpty()) return
+        state.update { it.copy(busy = true, result = null, failed = emptyMap()) }
+        container.scope.launch {
+            try {
+                val result = block()
+                reload()
+                state.update { it.copy(result = result) }
             } finally {
                 state.update { it.copy(busy = false) }
             }
@@ -140,19 +167,18 @@ class TuneViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
+/** Todos los interruptores en un solo sitio. Lo que no se puede cambiar desde aquí queda aparte, al final. */
 @Composable
 fun TuneScreen(container: AppContainer, openTool: (Tool) -> Unit) {
     val vm = viewModel { TuneViewModel(container) }
     val state by vm.state.collectAsStateWithLifecycle()
-    val ours by vm.ours.collectAsStateWithLifecycle()
+    val knobsOurs by vm.knobsOurs.collectAsStateWithLifecycle()
     val access = rememberAccess(container)
+    // 0 = todos; después, los grupos en su orden.
+    var filter by rememberSaveable { mutableIntStateOf(0) }
     WhenVisible(access) { vm.refresh() }
 
-    val result = when (val n = state.applied) {
-        null -> if (state.undoFailed) stringResource(R.string.undo_failed) else null
-        0 -> stringResource(state.dns?.message ?: R.string.tweaks_failed)
-        else -> pluralStringResource(R.plurals.result_tweaks, n, n)
-    }
+    val result = state.result?.text()
     GlassList(result = result) {
         item("title") { ScreenTitle(stringResource(R.string.tab_tune)) }
         if (access != Access.READY) { item("access") { AccessCard(container, access) }; return@GlassList }
@@ -162,43 +188,53 @@ fun TuneScreen(container: AppContainer, openTool: (Tool) -> Unit) {
             else item("loading") { Loading(stringResource(R.string.tweaks_loading)) }
             return@GlassList
         }
-        val states = settings.tweaks
-        val pending = settings.pending
-        item("auto") {
-            Panel {
-                Text(
-                    if (pending.isEmpty()) stringResource(R.string.tweaks_all_done) else pluralStringResource(R.plurals.tweaks_pending, pending.size, pending.size),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Spacer(Modifier.height(6.dp))
-                Hint(stringResource(if (pending.isEmpty()) R.string.tweaks_all_done_text else R.string.tweaks_pending_text))
-                // Con su nombre: algunas están en «Ajustes ocultos» y aquí abajo no se verían.
-                if (pending.isNotEmpty()) Hint(pending.map { stringResource(it.id.title) }.joinToString(" · "), Modifier.padding(top = 8.dp))
-                ResultLine(result)
-                if (pending.isNotEmpty()) {
-                    Spacer(Modifier.height(16.dp))
-                    GlassButton(stringResource(R.string.tweaks_apply_all), { vm.apply(pending) }, Modifier.fillMaxWidth(), busy = state.busy)
+        val shown = Tweaks.all.filter { Tweaks.isShown(it, settings.tweaks[it.id], it.id in settings.ours) }
+        fun isOn(id: TweakId) = state.working[id] ?: (settings.tweaks[id] == TweakState.APPLIED)
+        val lost = settings.lostTweaks.size + settings.lostKnobs.size
+        val busy = state.busy || state.working.isNotEmpty()
+        if (lost > 0) item("lost") { LostCard(settings, lost, busy, { vm.reapply(settings) }, { vm.accept(settings) }) }
+        item("auto") { SummaryCard(settings.pending, shown.count { isOn(it.id) }, shown.size, busy, state.busy, result) { vm.apply(settings.pending) } }
+        item("filter") { Chips(listOf(stringResource(R.string.filter_all)) + TweakGroup.entries.map { stringResource(it.title) }, filter, { filter = it }) }
+        TweakGroup.entries.forEachIndexed { i, group ->
+            if (filter != 0 && filter != i + 1) return@forEachIndexed
+            val tweaks = shown.filter { it.group == group }
+            if (tweaks.isEmpty()) {
+                if (filter != 0) item("none") { Hint(stringResource(R.string.tweaks_none), Modifier.padding(8.dp)) }
+                return@forEachIndexed
+            }
+            if (filter == 0) item("group-$group", contentType = "section") { SectionTitle(stringResource(group.title)) }
+            tweaks.forEach { tweak ->
+                item(tweak.id.name, contentType = "tweak") {
+                    TweakRow(tweak, isOn(tweak.id), enabled = !state.busy && tweak.id !in state.working, state.failed[tweak.id]) { vm.flip(tweak.id, it) }
                 }
             }
+            if (group == TweakGroup.FLUIDITY) item("compile") { CompileCard(state, vm) }
         }
-        item("compile") { CompileCard(state, vm) }
-        item("deep") {
+        if (filter != 0) return@GlassList
+        item("more") { SectionTitle(stringResource(R.string.tweaks_more)) }
+        item("tools") {
             Panel(padding = 10.dp) {
-                Tool.entries.filter { it.group == ToolGroup.DEEP }.forEach { tool ->
+                Tool.entries.filter { it.group == ToolGroup.DEEP || it.group == ToolGroup.SYSTEM }.forEach { tool ->
                     ListRow(stringResource(tool.title), stringResource(tool.text), leading = { ToolIcon(tool) }) { openTool(tool) }
                 }
             }
         }
-        TweakGroup.entries.filterNot { it.hidden }.forEach { group ->
-            val tweaks = Tweaks.all.filter { it.group == group && states[it.id] != TweakState.UNAVAILABLE }
-            if (tweaks.isEmpty()) return@forEach
-            item("group-$group") { SectionTitle(stringResource(group.title)) }
-            tweaks.forEach { tweak ->
-                item(tweak.id.name, contentType = "tweak") {
-                    TweakCard(tweak, states[tweak.id] == TweakState.APPLIED, tweak.id in ours && (tweak.id != TweakId.AD_BLOCK_DNS || states[tweak.id] == TweakState.APPLIED), state.busy, { vm.apply(listOf(tweak)) }, { vm.undo(tweak.id) })
-                }
-            }
-        }
+        if (settings.ours.isNotEmpty() || knobsOurs.isNotEmpty() || state.othersChanged) item("undo") { UndoEverything(enabled = !busy, vm::undoAll) }
+    }
+}
+
+@Composable
+private fun SummaryCard(pending: List<Tweak>, on: Int, total: Int, disabled: Boolean, applying: Boolean, result: String?, onApply: () -> Unit) = Panel {
+    Text(
+        if (pending.isEmpty()) stringResource(R.string.tweaks_all_done) else pluralStringResource(R.plurals.tweaks_pending, pending.size, pending.size),
+        style = MaterialTheme.typography.titleLarge,
+    )
+    Hint(stringResource(R.string.tweaks_how, on, total), Modifier.padding(top = 6.dp))
+    if (pending.isNotEmpty()) Hint(pending.map { stringResource(it.id.title) }.joinToString(" · "), Modifier.padding(top = 8.dp))
+    ResultLine(result)
+    if (pending.isNotEmpty()) {
+        Spacer(Modifier.height(16.dp))
+        GlassButton(stringResource(R.string.tweaks_apply_all), onApply, Modifier.fillMaxWidth(), enabled = !disabled || applying, busy = applying)
     }
 }
 
@@ -229,32 +265,25 @@ private fun CompileCard(state: TuneState, vm: TuneViewModel) {
 }
 
 @Composable
-internal fun TweakCard(tweak: Tweak, applied: Boolean, ours: Boolean, busy: Boolean, onApply: () -> Unit, onUndo: () -> Unit) {
-    val name = stringResource(tweak.id.title)
-    // Hay un botón igual en cada fila: TalkBack tiene que decir de qué ajuste es.
-    @Composable fun Action(text: String, onClick: () -> Unit) = SoftButton(text, onClick, Modifier.semantics { contentDescription = "$text: $name" }, enabled = !busy)
-    Panel(radius = 24.dp, padding = 18.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleSmall)
-                Hint(stringResource(tweak.id.text))
-                if (!tweak.recommended && !applied) Text(stringResource(R.string.tweak_optional), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
-            }
-            when {
-                ours -> Action(stringResource(R.string.undo), onUndo)
-                applied -> Icon(Icons.Rounded.CheckCircle, stringResource(R.string.tweak_applied), tint = MaterialTheme.colorScheme.primary)
-                else -> Action(stringResource(R.string.apply), onApply)
-            }
-        }
-    }
+private fun TweakRow(tweak: Tweak, on: Boolean, enabled: Boolean, failed: Int?, onFlip: (Boolean) -> Unit) = Panel(radius = 24.dp, padding = 18.dp) {
+    Toggle(
+        stringResource(tweak.id.title), stringResource(tweak.id.text), on, enabled,
+        note = if (tweak.recommended && !on) stringResource(R.string.tweak_recommended) else null, onChange = onFlip,
+    )
+    if (failed != null) Text(
+        stringResource(failed), Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+    )
 }
 
 internal val TweakGroup.title get() = when (this) {
     TweakGroup.FLUIDITY -> R.string.group_fluidity
     TweakGroup.BATTERY -> R.string.group_battery
     TweakGroup.PRIVACY -> R.string.group_privacy
-    TweakGroup.PROCESSOR -> R.string.group_processor
-    TweakGroup.POWER -> R.string.group_battery
+    TweakGroup.SCREEN -> R.string.group_screen
+    TweakGroup.NETWORK -> R.string.group_network
+    TweakGroup.NOTICES -> R.string.group_notices
+    TweakGroup.DEVELOPER -> R.string.group_developer
 }
 
 val TweakId.title get() = when (this) {
@@ -278,6 +307,31 @@ val TweakId.title get() = when (this) {
     TweakId.NO_ALWAYS_ON -> R.string.tweak_always_on
     TweakId.NO_TAP_TO_WAKE -> R.string.tweak_tap_wake
     TweakId.TETHER_OFFLOAD -> R.string.tweak_tether
+    TweakId.NO_TEXTURES -> R.string.tweak_textures
+    TweakId.SPEED_MODE -> R.string.tweak_speed_mode
+    TweakId.NO_SCREEN_WATCH -> R.string.tweak_screen_watch
+    TweakId.NO_PICKUP_WAKE -> R.string.tweak_pickup
+    TweakId.HIDE_GESTURE_LINE -> R.string.tweak_gesture_line
+    TweakId.SHOW_NET_SPEED -> R.string.tweak_net_speed
+    TweakId.ANY_SPLIT -> R.string.tweak_split
+    TweakId.FAST_DOZE -> R.string.tweak_doze
+    TweakId.DATA_SAVER -> R.string.tweak_data_saver
+    TweakId.NO_WIFI_TO_DATA -> R.string.tweak_wifi_to_data
+    TweakId.NO_OPEN_WIFI_NOTICE -> R.string.tweak_open_wifi
+    TweakId.HIDE_LOCK_CONTENT -> R.string.tweak_lock_content
+    TweakId.HIDE_PASSWORDS -> R.string.tweak_passwords
+    TweakId.NO_SCREEN_READING -> R.string.tweak_screen_reading
+    TweakId.CLIPBOARD_NOTICE -> R.string.tweak_clipboard
+    TweakId.NO_CIRCLE_SEARCH -> R.string.tweak_circle
+    TweakId.NO_SYSTEM_DOWNLOADS -> R.string.tweak_system_downloads
+    TweakId.NO_TOUCH_SOUND -> R.string.tweak_touch_sound
+    TweakId.NO_LOCK_SOUND -> R.string.tweak_lock_sound
+    TweakId.NO_CHARGE_SOUND -> R.string.tweak_charge_sound
+    TweakId.NO_TOUCH_VIBRATION -> R.string.tweak_touch_vibration
+    TweakId.NO_KEY_VIBRATION -> R.string.tweak_key_vibration
+    TweakId.NO_BUBBLES -> R.string.tweak_bubbles
+    TweakId.KEEP_NOTICE_HISTORY -> R.string.tweak_notice_history
+    TweakId.NO_CHILD_LIMIT -> R.string.tweak_child_limit
 }
 
 private val TweakId.text get() = when (this) {
@@ -301,4 +355,29 @@ private val TweakId.text get() = when (this) {
     TweakId.NO_ALWAYS_ON -> R.string.tweak_always_on_text
     TweakId.NO_TAP_TO_WAKE -> R.string.tweak_tap_wake_text
     TweakId.TETHER_OFFLOAD -> R.string.tweak_tether_text
+    TweakId.NO_TEXTURES -> R.string.tweak_textures_text
+    TweakId.SPEED_MODE -> R.string.tweak_speed_mode_text
+    TweakId.NO_SCREEN_WATCH -> R.string.tweak_screen_watch_text
+    TweakId.NO_PICKUP_WAKE -> R.string.tweak_pickup_text
+    TweakId.HIDE_GESTURE_LINE -> R.string.tweak_gesture_line_text
+    TweakId.SHOW_NET_SPEED -> R.string.tweak_net_speed_text
+    TweakId.ANY_SPLIT -> R.string.tweak_split_text
+    TweakId.FAST_DOZE -> R.string.tweak_doze_text
+    TweakId.DATA_SAVER -> R.string.tweak_data_saver_text
+    TweakId.NO_WIFI_TO_DATA -> R.string.tweak_wifi_to_data_text
+    TweakId.NO_OPEN_WIFI_NOTICE -> R.string.tweak_open_wifi_text
+    TweakId.HIDE_LOCK_CONTENT -> R.string.tweak_lock_content_text
+    TweakId.HIDE_PASSWORDS -> R.string.tweak_passwords_text
+    TweakId.NO_SCREEN_READING -> R.string.tweak_screen_reading_text
+    TweakId.CLIPBOARD_NOTICE -> R.string.tweak_clipboard_text
+    TweakId.NO_CIRCLE_SEARCH -> R.string.tweak_circle_text
+    TweakId.NO_SYSTEM_DOWNLOADS -> R.string.tweak_system_downloads_text
+    TweakId.NO_TOUCH_SOUND -> R.string.tweak_touch_sound_text
+    TweakId.NO_LOCK_SOUND -> R.string.tweak_lock_sound_text
+    TweakId.NO_CHARGE_SOUND -> R.string.tweak_charge_sound_text
+    TweakId.NO_TOUCH_VIBRATION -> R.string.tweak_touch_vibration_text
+    TweakId.NO_KEY_VIBRATION -> R.string.tweak_key_vibration_text
+    TweakId.NO_BUBBLES -> R.string.tweak_bubbles_text
+    TweakId.KEEP_NOTICE_HISTORY -> R.string.tweak_notice_history_text
+    TweakId.NO_CHILD_LIMIT -> R.string.tweak_child_limit_text
 }

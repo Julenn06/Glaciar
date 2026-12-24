@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -250,6 +252,22 @@ fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modi
     }
 }
 
+/** Filtros en una fila que se desplaza: para cuando no caben en [Segments]. */
+@Composable
+fun Chips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier.heightIn(min = 48.dp).clip(Capsule()).background(if (on) scheme.primary.copy(alpha = 0.22f) else glassTint(0.55f)).border(1.dp, glassRim(), Capsule())
+                    .selectable(on, role = Role.Tab) { onSelect(i) }.padding(horizontal = 18.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) scheme.primary else scheme.onSurfaceVariant, maxLines = 1) }
+        }
+    }
+}
+
 /** Tubo de nivel: el líquido llega hasta la proporción medida. */
 @Composable
 fun LevelTube(fraction: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, height: Dp = 12.dp) {
@@ -382,8 +400,9 @@ fun ResultLine(text: String?, modifier: Modifier = Modifier) {
     }
 }
 
+/** @param note etiqueta corta junto a la explicación, como «Recomendado». */
 @Composable
-fun Toggle(title: String, text: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+fun Toggle(title: String, text: String, checked: Boolean, enabled: Boolean = true, note: String? = null, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled, Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -391,6 +410,7 @@ fun Toggle(title: String, text: String, checked: Boolean, enabled: Boolean = tru
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Hint(text)
+            if (note != null) Text(note, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
         }
         Switch(checked, null, enabled = enabled)
     }

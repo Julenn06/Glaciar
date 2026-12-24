@@ -487,8 +487,14 @@ class PrivilegedService : IPrivilegedService.Stub() {
 
     override fun readSettings(keys: Array<out String>?): Bundle {
         val result = Bundle()
-        val wanted = keys.orEmpty().take(MAX_KEYS).mapNotNull(::parseKey).filter(SettingsAllowList::canRead)
-        wanted.groupBy { it.table }.forEach { (table, inTable) ->
+        // Recortar la lista en silencio haría pasar por «no existe» lo que no se ha mirado.
+        if (keys.orEmpty().size > MAX_KEYS) return Bundle.EMPTY
+        val wanted = keys.orEmpty().mapNotNull(::parseKey).filter(SettingsAllowList::canRead)
+        val (policies, settings) = wanted.partition { it.table == SettingsTable.POLICY }
+        // Si no se puede leer, falta y no se ofrece: un móvil sin esta orden no debe quedarse sin los demás ajustes.
+        if (Tweaks.dataSaverKey in policies) output(listOf(CMD, "netpolicy", "get", "restrict-background"))?.let(Tweaks::dataSaver)
+            ?.let { result.putString("${SettingsTable.POLICY.id}/${Tweaks.dataSaverKey.name}", it) }
+        settings.groupBy { it.table }.forEach { (table, inTable) ->
             val names = inTable.map { it.name }.toSet()
             output(listOf(SETTINGS, "list", table.id), MAX_DUMP)?.lineSequence()?.forEach { line ->
                 val name = line.substringBefore('=')
@@ -507,6 +513,7 @@ class PrivilegedService : IPrivilegedService.Stub() {
     override fun writeSetting(table: String?, name: String?, value: String?): Bundle {
         val key = parseKey("$table/$name") ?: return rejected("tabla desconocida")
         if (!SettingsAllowList.canWrite(key, value)) return rejected("ajuste no permitido")
+        if (key == Tweaks.dataSaverKey) return run(listOf(CMD, "netpolicy", "set", "restrict-background", value.toString()))
         val done = if (value == null) run(listOf(SETTINGS, "delete", key.table.id, key.name))
         else run(listOf(SETTINGS, "put", key.table.id, key.name, value))
         // Android solo lee este al arrancar; así se nota ya. Si no se pudiera, seguiría valiendo desde el próximo reinicio.
@@ -588,7 +595,7 @@ class PrivilegedService : IPrivilegedService.Stub() {
         /** Solo un número de sesión: es el único sitio que sobrevive a este proceso y al que llega sin ser root. */
         private const val GIVEN_BACK = "/data/local/tmp/glaciar-cooling"
         private const val MAX_USER = 10_000
-        private const val MAX_KEYS = 64
+        private const val MAX_KEYS = 160
         private const val MAX_OUTPUT = 64 * 1024
         private const val MAX_DUMP = 2 * 1024 * 1024
     }

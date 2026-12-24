@@ -19,10 +19,10 @@ normal y resplandor alpino si se calienta.
 | Apps | Todas, sin usar, de fábrica y quitadas | Desinstala, archiva, desactiva o limita, de una en una o varias a la vez, y comprueba el estado después |
 | | Ficha de cada app | Versión, quién la instaló, tamaño, permisos de segundo plano, guardar su APK y compilarla |
 | Frío | Sensores en vivo y modo frío | 60 Hz, ahorro de batería y cierre de lo que gasta CPU; lo restaura todo al terminar |
-| Mejoras | Ajustes recomendados | Los aplica, los comprueba y se pueden deshacer uno a uno |
+| Mejoras | Más de 40 interruptores | Un toque lo pone y otro lo quita: uso y diagnóstico, texturas avanzadas, búsquedas de redes, vibración, avisos… Cada cambio se comprueba, y al quitarlo vuelve lo que tenías. Solo salen los que existen en tu móvil |
 | | Acelerar la apertura de apps | Compila las apps que usas según su perfil (`speed-profile`) |
-| Herramientas | Ajustes ocultos | Opciones de desarrollador y de HyperOS explicadas, una a una o con tres modos de uso. Enseña la lista antes y todo se puede deshacer |
-| | Pantallas escondidas | Accesos a pantallas de Android y HyperOS a las que cuesta llegar. Solo salen las que existen en tu móvil |
+| | Solo desde el sistema | Diez accesos a lo que Android no deja cambiar a una app, como el límite de carga |
+| Herramientas | Modos de uso | Máxima fluidez, equilibrado o más batería. Enseña la lista antes y todo se puede deshacer |
 | | Tamaño y resolución | Menos píxeles para la gráfica o más cosas en pantalla. Se prueba 20 segundos y vuelve sola si no la confirmas |
 | | Batería | Salud estimada, ciclos, vatios en directo, consumo por app y cuánto descansa el móvil |
 | | Mapa de archivos | Qué ocupa el espacio por tipo y carpeta a carpeta, con buscador |
@@ -51,8 +51,8 @@ normal y resplandor alpino si se calienta.
 - **Las apps de fábrica no se pueden quitar del todo en Android 17** sin root. Glaciar las desactiva: dejan de gastar y de
   verse, y se reactivan cuando quieras.
 - Android no permite que otra app vacíe la caché de *una* app concreta. Glaciar abre su ficha para que lo hagas tú.
-- **Hay opciones que Glaciar solo puede abrir, no cambiar.** Android no deja tocarlas desde fuera: para esas está «Pantallas
-  escondidas», que te lleva al sitio exacto.
+- **Hay opciones que Glaciar solo puede abrir, no cambiar.** Android no deja tocarlas desde fuera: están al final de Mejoras,
+  en «Solo desde el sistema».
 - **Cortar internet a una app dura hasta que se reinicia el móvil.** Glaciar lo repone cuando Shizuku vuelve a estar en marcha
   y, mientras tanto, avisa.
 

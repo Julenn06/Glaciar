@@ -49,8 +49,8 @@
 - `reboot` desde adb pierde el registro de uso reciente: tras él, apps usadas salen como «sin uso registrado».
 
 ## Ajustes ocultos y pantalla (0.9.0, verificado en Android 17)
-- `device_config put` desde shell tiene lista de permitidos: los tiempos de Doze ya no se pueden cambiar así. El «doze rápido»
-  tampoco tuvo efecto medible. Por eso no se ofrecen.
+- `device_config put` desde shell tiene lista de permitidos: los tiempos de Doze ya no se pueden cambiar así. Desde la 0.10.0 se
+  cambian con `settings put global device_idle_constants` (ver «Interruptores de Android»).
 - `setprop` desde shell solo funciona con `debug.*` y se pierde al reiniciar. El tope de 60 fotogramas de los juegos es
   `debug.graphics.game_default_frame_rate.disabled`, pero hay que cambiarlo por `IGameManagerService.toggleGameDefaultFrameRate`.
 - «No guardar actividades» no se apaga del todo escribiendo la clave: hace falta `IActivityManager.setAlwaysFinish`.
@@ -73,3 +73,27 @@
   `SpecialPermissionInterceptActivity` se cierran solas. La acción de «todas las apps» la recoge el gestor de HyperOS.
 - El ahorro de batería no se puede activar mientras carga (igual que en Android puro).
 - La cadena de cortafuegos «OEM_DENY_3» está libre y funciona.
+
+## Interruptores de HyperOS (0.10.0, leídos en el código de Ajustes y Seguridad de OS4.0.4.0; efecto sin comprobar en el móvil)
+Qué escribe cada interruptor de Xiaomi al tocarlo. Glaciar escribe lo mismo:
+- **Texturas avanzadas:** `secure/background_blur_enable` 1 o 0 y, a la vez, `secure/material_style` (-1 al quitarlas). El propio
+  HyperOS avisa al activarlas de que pueden gastar más y calentar el móvil.
+- **Modo rendimiento:** `system/speed_mode`. Es una fila de las opciones de desarrollador que solo sale si
+  `secure/speed_mode_enable` vale 1, y en el 17 Ultra vale 0. El servicio de energía lo lee y lo pone a 0 por su cuenta.
+- **Encender al levantar:** `system/pick_up_gesture_wakeup_mode`. **Barra de gestos:** `global/hide_gesture_line`. **Velocidad de red:**
+  `system/status_bar_show_network_speed`. **Asistente de wifi:** `system/wifi_assistant`, sin nada más que la clave.
+- **Pantalla atenta** (`secure/adaptive_sleep`) y **Rodear para buscar** (`secure/search_all_entrypoints_enabled`): las de Android.
+- **Actualizaciones:** `secure/auto_download` y, en las opciones de desarrollador, `global/ota_disable_automatic_update`.
+- No se ofrecen por no saber qué significa su valor o porque Xiaomi hace algo más que escribir la clave: `personalized_ad_enabled`,
+  `linkturbo_is_enable`, `screen_true_tone`, `wakeup_for_keyguard_notification` y `multi_cb` (uso y diagnóstico de Google: su
+  pantalla no aparece sin una cuenta).
+
+## Interruptores de Android (0.10.0, comprobados en Android 17)
+- `cmd netpolicy get|set restrict-background` lee y cambia el ahorro de datos.
+- `global/settings_enable_monitor_phantom_procs` en `false` es la opción «Inhabilitar restricciones de procesos secundarios».
+- `service call SurfaceFlinger 1034` (mostrar los hercios) está prohibido para el usuario `shell`.
+- `global/device_idle_constants` sí llega al sistema: `dumpsys deviceidle` pasa a enseñar `inactive_to=+5m0s0ms`, la siguiente espera
+  usa ese valor y al borrar la clave vuelven los de fábrica. `sensing_to` y `locating_to` a 0 no cambian nada medible (10,2 s de
+  comprobación de movimiento con y sin ellos), así que no se tocan. **Sin comprobar:** el ciclo completo. El emulador no tiene
+  sensor de movimiento y Android no programa la alarma sin él. En el móvil se vería en el historial de `dumpsys deviceidle`.
+- Una clave que falta no es una desconocida: `settings list` no la enseña y Android usa su valor de fábrica.

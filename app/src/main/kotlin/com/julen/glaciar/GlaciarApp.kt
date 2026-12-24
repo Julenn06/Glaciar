@@ -96,7 +96,7 @@ class AppContainer(val context: Context) {
     private val writer by lazy { SettingsWriter(privileged, dao) }
     val tweaks by lazy { TweaksRepository(privileged, writer, dao, preferences, PersistentDnsMemory(context, preferences), maxHz, { cooling.isHoldingScreen() }) { network.works(it) } }
     val display by lazy { DisplayRepository(privileged, preferences, dao, scope) }
-    val screens by lazy { ScreensRepository(context, preferences, io) }
+    val screens by lazy { ScreensRepository(context, io) }
     val cooling by lazy { CoolingController(context, privileged, writer, apps, monitor, dao) }
     val optimizer by lazy { Optimizer(privileged, apps, cleaner, tweaks) }
     val updater by lazy { Updater(context, preferences, io, scope) }

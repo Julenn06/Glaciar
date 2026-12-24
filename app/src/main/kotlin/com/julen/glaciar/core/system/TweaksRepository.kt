@@ -58,16 +58,22 @@ class SettingsWriter(privileged: Privileged, private val dao: GlaciarDao) {
     suspend fun apply(scope: String, values: List<Pair<SettingKey, String>>, current: Map<SettingKey, String?>, link: Link = Link.TOGETHER, legacy: Map<SettingKey, String> = emptyMap(), again: Boolean = false): Boolean =
         withContext(NonCancellable) { settings.apply(scope, values, current, link, legacy, again) }
 
+    suspend fun flip(tweak: Tweak, on: Boolean, current: Map<SettingKey, String?>, again: Boolean): Boolean =
+        withContext(NonCancellable) { settings.flip(tweak, on, current, again) }
+
     suspend fun restore(scope: String, link: Link = Link.TOGETHER, ours: String? = null): Boolean = withContext(NonCancellable) { settings.restore(scope, link, ours) }
 }
 
-/** @param count los que han quedado activos de los que no lo estaban. @param dns cómo acabó el del DNS, si iba incluido. */
-data class TweaksApplied(val count: Int, val dns: DnsOutcome? = null)
+/**
+ * @param count los que han cambiado a lo que se pedía. @param ok si todos están ahora como se pedía.
+ * @param checked false = no se ha podido releer: no se sabe cómo han quedado. @param dns cómo acabó el del DNS, si iba incluido.
+ */
+data class TweaksApplied(val count: Int, val ok: Boolean, val dns: DnsOutcome? = null, val checked: Boolean = true)
 
 /** Todos los ajustes leídos a la vez. @param cooling el mínimo de pantalla es ahora del modo frío: no se enseña ni se toca. @param vendorRefresh los hercios los lleva el fabricante. @param chosen valor elegido en Glaciar. @param ours los que ha cambiado Glaciar. */
-data class SettingsSnapshot(val tweaks: Map<TweakId, TweakState>, val knobs: Map<KnobId, KnobReading>, val chosen: Map<KnobId, String>, val ours: Set<TweakId>, val cooling: Boolean = false, val vendorRefresh: Boolean = false) {
-    val pending: List<Tweak> = Tweaks.pending(tweaks, chosen)
-    val lostTweaks: List<TweakId> = Drift.tweaks(tweaks, ours, chosen)
+data class SettingsSnapshot(val tweaks: Map<TweakId, TweakState>, val knobs: Map<KnobId, KnobReading>, val chosen: Map<KnobId, String>, val ours: Set<TweakId>, val turnedOff: Set<TweakId> = emptySet(), val declined: Set<TweakId> = emptySet(), val cooling: Boolean = false, val vendorRefresh: Boolean = false) {
+    val pending: List<Tweak> = Tweaks.pending(tweaks, chosen, turnedOff + declined)
+    val lostTweaks: List<TweakId> = Drift.tweaks(tweaks, ours, chosen, turnedOff)
     val lostKnobs: List<KnobId> = Drift.knobs(knobs, chosen)
 }
 
@@ -90,36 +96,61 @@ class TweaksRepository(
     private suspend fun readAll(): Map<SettingKey, String?>? =
         privileged.readSettings((Tweaks.all.flatMap { it.targets }.map { it.key } + knobs.flatMap { it.keys } + SettingsAllowList.vendorRefreshKeys).distinct())
 
-    /** Null = no se han podido leer. */
-    suspend fun snapshot(): SettingsSnapshot? {
+    /** Null = no se han podido leer. Espera su turno: a mitad de un cambio, lo guardado y lo que hay puesto no casan. */
+    suspend fun snapshot(): SettingsSnapshot? = mutex.withLock { snapshotNow() }
+
+    private suspend fun snapshotNow(): SettingsSnapshot? {
         val current = readAll() ?: return null
         val cooling = isCooling()
+        val ours = changedByUs.first()
+        val turnedOff = ours.filterTo(HashSet()) { Tweaks.original(Tweaks.of(it), current, writer.store.saved(it.scope)) == TweakState.APPLIED }
         return SettingsSnapshot(
             Tweaks.all.associate { it.id to Tweaks.state(it, current) },
             knobs.filterNot { cooling && it.id == KnobId.STEADY_REFRESH }.mapNotNull { knob -> Knobs.read(knob, current)?.let { knob.id to it } }.toMap(),
-            preferences.chosenKnobs.first(), changedByUs.first(), cooling, Knobs.vendorRunsRefresh(current),
+            preferences.chosenKnobs.first(), ours, turnedOff, preferences.declinedTweaks.first(), cooling, Knobs.vendorRunsRefresh(current),
         )
     }
 
-    /** Aplica y confirma releyendo. @param again se repone algo que otro ha cambiado. */
-    suspend fun apply(tweaks: List<Tweak>, automatic: Boolean = false, again: Boolean = false): TweaksApplied = exclusive {
-        val current = readAll() ?: return@exclusive TweaksApplied(0)
-        val pending = tweaks.filter { Tweaks.state(it, current) == TweakState.NOT_APPLIED }
-        pending.filter { it.id != TweakId.AD_BLOCK_DNS }.forEach { t ->
-            val ok = writer.apply(t.id.scope, Tweaks.pendingTargets(t, current).map { it.key to it.value }, current, legacy = legacy(t.id), again = again)
-            if (ok && t.id == TweakId.FAST_ANIMATIONS) preferences.setChosenKnob(KnobId.ANIMATION_SPEED, null)
+    /** Enciende y confirma releyendo. */
+    suspend fun apply(tweaks: List<Tweak>, automatic: Boolean = false): TweaksApplied = exclusive {
+        change(tweaks, on = true).also { if (it.count > 0) remember(it.count, automatic) }.also { preferences.setDeclined(tweaks.map { t -> t.id }, false) }
+    }
+
+    /** El interruptor: enciende o apaga uno. */
+    suspend fun set(id: TweakId, on: Boolean): TweaksApplied = exclusive {
+        change(listOf(Tweaks.of(id)), on).also {
+            if (it.ok) preferences.setDeclined(listOf(id), !on)
+            if (on && it.count > 0) remember(it.count)
         }
-        val outcome = if (pending.any { it.id == TweakId.AD_BLOCK_DNS }) dns.use(DnsSwitch.AD_BLOCK_HOST) else null
-        val after = readAll() ?: return@exclusive TweaksApplied(0, outcome)
-        val done = pending.count { Tweaks.state(it, after) == TweakState.APPLIED && (it.id != TweakId.AD_BLOCK_DNS || outcome == DnsOutcome.CHANGED) }
-        if (done > 0) remember(done, automatic)
-        TweaksApplied(done, outcome)
+    }
+
+    /** @param again se repone algo que otro ha cambiado. */
+    private suspend fun change(tweaks: List<Tweak>, on: Boolean, again: Boolean = false): TweaksApplied {
+        val wanted = if (on) TweakState.APPLIED else TweakState.NOT_APPLIED
+        val current = readAll() ?: return TweaksApplied(0, ok = false, checked = false)
+        val pending = tweaks.filter { t -> Tweaks.state(t, current).let { it != wanted && it != TweakState.UNAVAILABLE } }
+        var outcome: DnsOutcome? = null
+        val refused = HashSet<TweakId>()
+        for (t in pending) {
+            val done = when {
+                t.id != TweakId.AD_BLOCK_DNS -> writer.flip(t, on, current, again)
+                on -> dns.use(DnsSwitch.AD_BLOCK_HOST).also { outcome = it } == DnsOutcome.CHANGED
+                else -> dns.off()
+            }
+            if (!done) refused += t.id
+            // La velocidad se puede elegir también de una lista: las dos tienen que contar lo mismo.
+            if (done && t.id == TweakId.FAST_ANIMATIONS) preferences.setChosenKnob(KnobId.ANIMATION_SPEED, "1".takeIf { !on && writer.store.saved(t.id.scope).isNotEmpty() })
+        }
+        val after = readAll() ?: return TweaksApplied(0, ok = false, outcome, checked = false)
+        // Varias claves y solo una de vuelta también sería «no aplicado»: hace falta que el cambio entero haya salido bien.
+        fun isDone(t: Tweak) = t.id !in refused && Tweaks.state(t, after) == wanted
+        return TweaksApplied(pending.count(::isDone), tweaks.all(::isDone), outcome)
     }
 
     private fun knob(id: KnobId) = knobs.first { it.id == id }
 
     /** Lo que ponía cada mejora de un toque: hasta la 0.8.0 no se apuntaba junto al original. */
-    private fun legacy(id: TweakId): Map<SettingKey, String> = Tweaks.all.first { it.id == id }.targets.associate { it.key to it.value }
+    private fun legacy(id: TweakId): Map<SettingKey, String> = Tweaks.of(id).targets.associate { it.key to it.value }
 
     suspend fun set(id: KnobId, option: String): Boolean = exclusive { setNow(id, option).also { if (it) remember(1) } }
 
@@ -152,12 +183,12 @@ class TweaksRepository(
     /** Comparte guardado con el ajuste de AdGuard: son las mismas claves y un solo original. */
     suspend fun setDns(host: String): DnsOutcome = exclusive { dns.use(host) }
 
-    suspend fun undo(id: TweakId): Boolean = exclusive {
-        when (id) {
-            TweakId.AD_BLOCK_DNS -> dns.undo()
-            TweakId.FAST_ANIMATIONS -> undoNow(KnobId.ANIMATION_SPEED)
-            else -> writer.restore(id.scope)
-        }
+    suspend fun undo(id: TweakId): Boolean = exclusive { undoNow(id) }
+
+    private suspend fun undoNow(id: TweakId): Boolean = when (id) {
+        TweakId.AD_BLOCK_DNS -> dns.undo()
+        TweakId.FAST_ANIMATIONS -> undoNow(KnobId.ANIMATION_SPEED)
+        else -> writer.restore(id.scope)
     }
 
     suspend fun undo(id: KnobId): Boolean = exclusive { undoNow(id) }
@@ -166,8 +197,10 @@ class TweaksRepository(
 
     /** Vuelve a poner lo que otro ha cambiado. @return cuántos han quedado. */
     suspend fun reapply(settings: SettingsSnapshot): Int =
-        apply(Tweaks.all.filter { it.id in settings.lostTweaks }, again = true).count +
-            exclusive { settings.lostKnobs.count { id -> settings.chosen[id]?.let { setNow(id, it, again = true) } == true }.also { if (it > 0) remember(it) } }
+        exclusive {
+            val (off, on) = settings.lostTweaks.map(Tweaks::of).partition { it.id in settings.turnedOff }
+            (change(on, on = true, again = true).count + change(off, on = false, again = true).count).also { if (it > 0) remember(it) }
+        } + exclusive { settings.lostKnobs.count { id -> settings.chosen[id]?.let { setNow(id, it, again = true) } == true }.also { if (it > 0) remember(it) } }
 
     /** Ayudas de desarrollador encendidas. Null = no se han podido leer. */
     suspend fun debugMarks(): List<String>? = privileged.read(Op.READ_DEBUG)?.let(DebugMarks::active)
@@ -183,7 +216,7 @@ class TweaksRepository(
     /** Da por bueno lo que hay ahora: Glaciar deja de seguirlo y ya no ofrece deshacerlo. */
     suspend fun accept(seen: SettingsSnapshot): Boolean = exclusive {
         // Se vuelve a mirar: lo que se vio puede haber cambiado, y olvidar un original no tiene vuelta atrás.
-        val now = snapshot() ?: return@exclusive false
+        val now = snapshotNow() ?: return@exclusive false
         now.lostTweaks.filter { it in seen.lostTweaks }.forEach { dao.forget(it.scope) }
         now.lostKnobs.filter { it in seen.lostKnobs }.forEach { dao.forget(knob(it).scope); preferences.setChosenKnob(it, null) }
         true

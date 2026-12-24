@@ -74,12 +74,12 @@ data class ProfileChanges(val knobs: Map<KnobId, String>, val on: List<Tweak>, v
 
 object Profiles {
     private val recommended = Tweaks.all.filter { it.recommended }.map { it.id }.toSet()
-    private val screenOffExtras = setOf(TweakId.NO_ALWAYS_ON, TweakId.NO_TAP_TO_WAKE)
+    private val screenOffExtras = setOf(TweakId.NO_ALWAYS_ON, TweakId.NO_TAP_TO_WAKE, TweakId.NO_PICKUP_WAKE, TweakId.NO_SCREEN_WATCH, TweakId.FAST_DOZE)
 
     fun all(maxHz: Int): List<Profile> = listOf(
         Profile(
             ProfileId.FLUID, mapOf(KnobId.STEADY_REFRESH to "$maxHz", KnobId.HOME_ANIMATION to "2"), mapOf(KnobId.TOUCH_HOLD to "250"),
-            Tweaks.all.filter { it.recommended && (it.group == TweakGroup.FLUIDITY || it.group == TweakGroup.PROCESSOR) }.map { it.id }.toSet(), screenOffExtras,
+            Tweaks.all.filter { it.recommended && (it.group == TweakGroup.FLUIDITY || it.group == TweakGroup.DEVELOPER) }.map { it.id }.toSet(), screenOffExtras,
         ),
         Profile(ProfileId.BALANCED, mapOf(KnobId.STEADY_REFRESH to Knobs.AUTO, KnobId.HOME_ANIMATION to "2"), mapOf(KnobId.SCREEN_OFF to "120000"), recommended, screenOffExtras),
         Profile(
@@ -113,9 +113,11 @@ object Profiles {
  * @param chosen valor elegido de cada ajuste de varios valores.
  */
 object Drift {
-    fun tweaks(states: Map<TweakId, TweakState>, ours: Set<TweakId>, chosen: Map<KnobId, String>): List<TweakId> = ours.filter {
+    /** @param turnedOff los de [ours] que Glaciar apagó en vez de encender. */
+    fun tweaks(states: Map<TweakId, TweakState>, ours: Set<TweakId>, chosen: Map<KnobId, String>, turnedOff: Set<TweakId> = emptySet()): List<TweakId> = ours.filter {
         // El DNS tiene su propio seguimiento, y las animaciones pueden tener otro valor elegido a propósito.
-        it != TweakId.AD_BLOCK_DNS && !(it == TweakId.FAST_ANIMATIONS && KnobId.ANIMATION_SPEED in chosen) && states[it] == TweakState.NOT_APPLIED
+        it != TweakId.AD_BLOCK_DNS && !(it == TweakId.FAST_ANIMATIONS && KnobId.ANIMATION_SPEED in chosen) &&
+            states[it] == (if (it in turnedOff) TweakState.APPLIED else TweakState.NOT_APPLIED)
     }
 
     fun knobs(readings: Map<KnobId, KnobReading>, chosen: Map<KnobId, String>): List<KnobId> =

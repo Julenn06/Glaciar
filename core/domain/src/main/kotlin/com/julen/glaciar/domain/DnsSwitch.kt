@@ -24,8 +24,16 @@ class DnsSwitch(
     private val read: suspend () -> Map<SettingKey, String?>?,
     private val works: suspend (String) -> Boolean,
 ) {
+    /** Si no funciona, se queda el que hubiera justo antes: el original o el último elegido en Glaciar. */
     suspend fun use(host: String): DnsOutcome {
+        val before = memory.get().takeIf { !it.unchecked }?.host?.takeIf { it != host && store.saved(SCOPE).isNotEmpty() && read()?.let { now -> isSet(it, now) } == true }
         if (!undo()) return if (memory.get().unchecked) DnsOutcome.STUCK else DnsOutcome.NOT_APPLIED
+        val outcome = put(host)
+        if (outcome != DnsOutcome.REVERTED || before == null) return outcome
+        return if (put(before) == DnsOutcome.STUCK) DnsOutcome.STUCK else outcome
+    }
+
+    private suspend fun put(host: String): DnsOutcome {
         val current = read() ?: return DnsOutcome.NOT_APPLIED
         memory.set(DnsMark(host, unchecked = true))
         if (!settings.apply(SCOPE, targets(host), current, Link.ORDERED)) {
@@ -50,6 +58,17 @@ class DnsSwitch(
         // Devolverlo son dos escrituras: si se corta entre ellas, así se sabe que hay que terminarlo.
         memory.set(mark.copy(unchecked = true))
         return restore()
+    }
+
+    /**
+     * Lo quita. Si el original también era el de AdGuard (lo puso una instalación anterior), pasa al modo automático de
+     * Android. Eso no se apunta: no hay otro valor al que volver.
+     */
+    suspend fun off(): Boolean {
+        if (!undo()) return false
+        val current = read() ?: return false
+        if (!isSet(AD_BLOCK_HOST, current)) return true
+        return settings.apply(SCOPE, listOf(MODE to "opportunistic"), current, Link.ORDERED).also { if (it) store.forget(SCOPE) }
     }
 
     /** Resuelve un cambio que quedó a medias. False = todavía no se puede (sin Shizuku) y hay que reintentarlo. */

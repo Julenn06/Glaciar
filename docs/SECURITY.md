@@ -82,4 +82,13 @@
   la app; si se reinicia el móvil, se devuelve al volver Shizuku. El proceso privilegiado rechaza tamaños con los que no se
   podría usar el móvil. Si la resolución la ha puesto otra app, no se toca.
 - **Ayudas de desarrollador:** solo se apagan siete propiedades `debug.*` de una lista fija.
-- **Pantallas escondidas:** se abren con un `Intent` normal, sin privilegios, y solo si son públicas. Abrirlas no cambia nada.
+- **Pantallas del sistema:** se abren con un `Intent` normal, sin privilegios, y solo si son públicas. Abrirlas no cambia nada.
+
+## Interruptores (0.10.0)
+- **Misma lista cerrada:** encender y apagar solo pueden escribir los valores del catálogo, el original guardado o borrar la clave.
+  Una prueba recorre todos: los dos valores tienen que estar permitidos y ninguna clave puede estar en dos interruptores.
+- **Los tiempos de reposo** (`device_idle_constants`) son texto libre en Android. Solo se acepta una lista de `nombre=valor`; si el
+  móvil trae algo que luego no se podría devolver, el interruptor no lo toca.
+- **Más claves de las que caben en una lectura es un error**, no una lista recortada: lo que faltase parecería que no existe.
+- **Las reparaciones** (marcas en pantalla, «no guardar actividades», límite de descarga) no se pueden encender desde Glaciar:
+  solo se arreglan y se deshacen.

@@ -21,8 +21,8 @@ android {
         // Android 13: RuntimeShader (AGSL) y refracción real del vidrio sin rutas alternativas.
         minSdk = 33
         targetSdk = 37
-        versionCode = 12
-        versionName = "0.9.2"
+        versionCode = 13
+        versionName = "0.10.0"
     }
 
     signingConfigs {

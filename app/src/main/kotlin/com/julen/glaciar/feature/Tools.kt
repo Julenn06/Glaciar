@@ -48,12 +48,12 @@ import com.julen.glaciar.ui.component.SectionTitle
 import com.julen.glaciar.ui.glass.Panel
 import com.kyant.shapes.RoundedRectangle
 
-enum class ToolGroup(@StringRes val title: Int) { DEEP(R.string.group_deep), SPACE(R.string.group_space), ENERGY(R.string.group_energy), CONTROL(R.string.group_control), POWER(R.string.group_power) }
+enum class ToolGroup(@StringRes val title: Int) { DEEP(R.string.group_deep), SPACE(R.string.group_space), ENERGY(R.string.group_energy), CONTROL(R.string.group_control), POWER(R.string.group_power), SYSTEM(R.string.tool_screens) }
 
 /** El nombre se guarda en la pila de navegación: no renombrar. */
 enum class Tool(val group: ToolGroup, val icon: ImageVector, @StringRes val title: Int, @StringRes val text: Int) {
     HIDDEN(ToolGroup.DEEP, Icons.Rounded.Tune, R.string.tool_hidden, R.string.tool_hidden_text),
-    SCREENS(ToolGroup.DEEP, Icons.Rounded.TravelExplore, R.string.tool_screens, R.string.tool_screens_text),
+    SCREENS(ToolGroup.SYSTEM, Icons.Rounded.TravelExplore, R.string.tool_screens, R.string.tool_screens_text),
     DISPLAY(ToolGroup.DEEP, Icons.Rounded.AspectRatio, R.string.tool_display, R.string.tool_display_text),
     STORAGE(ToolGroup.SPACE, Icons.Rounded.DonutLarge, R.string.tool_storage, R.string.tool_storage_text),
     PHOTOS(ToolGroup.SPACE, Icons.Rounded.PhotoLibrary, R.string.tool_photos, R.string.tool_photos_text),
@@ -75,7 +75,8 @@ enum class Tool(val group: ToolGroup, val icon: ImageVector, @StringRes val titl
 
 @Composable
 fun ToolGrid(onOpen: (Tool) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    ToolGroup.entries.forEach { group ->
+    // Lo que solo abre pantallas del sistema no va en la portada: está al final de Mejoras.
+    (ToolGroup.entries - ToolGroup.SYSTEM).forEach { group ->
         SectionTitle(stringResource(group.title))
         Tool.entries.filter { it.group == group }.chunked(2).forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

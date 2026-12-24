@@ -2,15 +2,19 @@ package com.julen.glaciar.domain
 
 import kotlin.math.abs
 
-enum class SettingsTable(val id: String) { GLOBAL("global"), SECURE("secure"), SYSTEM("system") }
+/** [POLICY] no es una tabla de Android: son estados que se leen y se cambian con su propia orden. */
+enum class SettingsTable(val id: String) { GLOBAL("global"), SECURE("secure"), SYSTEM("system"), POLICY("policy") }
 
 data class SettingKey(val table: SettingsTable, val name: String)
 
-/** [requireExisting]: clave propia de HyperOS; si el móvil no la tiene, el ajuste no se ofrece en vez de crearla. */
-data class SettingTarget(val key: SettingKey, val value: String, val requireExisting: Boolean = false)
+/**
+ * @param off lo que se pone al quitarlo cuando no hay un original al que volver. Null = se borra la clave; las reparaciones no lo
+ * usan, porque solo se pueden deshacer.
+ * @param requireExisting si el móvil no tiene la clave, el ajuste no se ofrece en vez de crearla.
+ */
+data class SettingTarget(val key: SettingKey, val value: String, val off: String?, val requireExisting: Boolean = false)
 
-/** @param hidden solo se enseña en «Ajustes ocultos»; los recomendados se aplican igual con los demás. */
-enum class TweakGroup(val hidden: Boolean = false) { FLUIDITY, BATTERY, PRIVACY, PROCESSOR(true), POWER(true) }
+enum class TweakGroup { FLUIDITY, SCREEN, BATTERY, NETWORK, PRIVACY, NOTICES, DEVELOPER }
 
 /** El nombre se guarda en la base de datos: no renombrar. */
 enum class TweakId {
@@ -19,57 +23,100 @@ enum class TweakId {
     NO_SUGGESTIONS, NO_DIAGNOSTICS, AD_BLOCK_DNS,
     NO_MEMORY_PROFILING, KEEP_ACTIVITIES, NO_DEBUG_MARKS, NO_SPEED_LIMIT,
     NO_IDLE_DATA, ADAPTIVE_BATTERY, NO_STAY_AWAKE, NO_ALWAYS_ON, NO_TAP_TO_WAKE, TETHER_OFFLOAD,
+    NO_TEXTURES, SPEED_MODE, NO_SCREEN_WATCH, NO_PICKUP_WAKE, HIDE_GESTURE_LINE, SHOW_NET_SPEED, ANY_SPLIT,
+    FAST_DOZE, DATA_SAVER, NO_WIFI_TO_DATA, NO_OPEN_WIFI_NOTICE,
+    HIDE_LOCK_CONTENT, HIDE_PASSWORDS, NO_SCREEN_READING, CLIPBOARD_NOTICE, NO_CIRCLE_SEARCH, NO_SYSTEM_DOWNLOADS,
+    NO_TOUCH_SOUND, NO_LOCK_SOUND, NO_CHARGE_SOUND, NO_TOUCH_VIBRATION, NO_KEY_VIBRATION, NO_BUBBLES, KEEP_NOTICE_HISTORY,
+    NO_CHILD_LIMIT,
 }
 
-/** @param recommended false = cambia algo que se nota o es cuestión de gustos: se ofrece, pero no entra en "aplicar todo". */
-data class Tweak(val id: TweakId, val group: TweakGroup, val recommended: Boolean, val targets: List<SettingTarget>)
+/**
+ * @param recommended false = cambia algo que se nota o es cuestión de gustos: se ofrece, pero no entra en "aplicar todo".
+ * @param repair arregla algo que nadie querría encender: solo se enseña si hace falta.
+ */
+data class Tweak(val id: TweakId, val group: TweakGroup, val recommended: Boolean, val targets: List<SettingTarget>, val repair: Boolean = false)
 
 enum class TweakState { APPLIED, NOT_APPLIED, UNAVAILABLE }
 
 object Tweaks {
-    private fun g(name: String) = SettingKey(SettingsTable.GLOBAL, name)
-    private fun s(name: String) = SettingKey(SettingsTable.SECURE, name)
-    private fun y(name: String) = SettingKey(SettingsTable.SYSTEM, name)
+    val dataSaverKey = SettingKey(SettingsTable.POLICY, "restrict_background")
+    /** Lo que contesta `cmd netpolicy get restrict-background`, como «Restrict background status: enabled». Null = no se entiende. */
+    fun dataSaver(output: String): String? = when (output.trim().substringAfterLast(' ')) { "enabled" -> "true"; "disabled" -> "false"; else -> null }
+
+    private fun g(name: String, on: String, off: String?, requireExisting: Boolean = false) = SettingTarget(SettingKey(SettingsTable.GLOBAL, name), on, off, requireExisting)
+    private fun s(name: String, on: String, off: String?, requireExisting: Boolean = false) = SettingTarget(SettingKey(SettingsTable.SECURE, name), on, off, requireExisting)
+    private fun y(name: String, on: String, off: String?, requireExisting: Boolean = false) = SettingTarget(SettingKey(SettingsTable.SYSTEM, name), on, off, requireExisting)
+    private fun tweak(id: TweakId, group: TweakGroup, vararg targets: SettingTarget, recommended: Boolean = false, repair: Boolean = false) =
+        Tweak(id, group, recommended, targets.toList(), repair)
+
+    /** A los 5 minutos de apagar la pantalla empieza a dormirse, y sin gastar en comprobar antes dónde está. */
+    private const val DOZE_SOON = "inactive_to=300000,motion_inactive_to=60000,idle_after_inactive_to=60000"
 
     val all: List<Tweak> = listOf(
-        Tweak(TweakId.FAST_ANIMATIONS, TweakGroup.FLUIDITY, true, listOf(
-            SettingTarget(g("window_animation_scale"), "0.5"),
-            SettingTarget(g("transition_animation_scale"), "0.5"),
-            SettingTarget(g("animator_duration_scale"), "0.5"),
-        )),
-        Tweak(TweakId.FREEZE_CACHED_APPS, TweakGroup.FLUIDITY, true, listOf(SettingTarget(g("cached_apps_freezer"), "enabled"))),
-        Tweak(TweakId.NO_WINDOW_BLUR, TweakGroup.FLUIDITY, false, listOf(SettingTarget(g("disable_window_blurs"), "1"))),
-        Tweak(TweakId.NO_WIFI_SCAN, TweakGroup.BATTERY, true, listOf(SettingTarget(g("wifi_scan_always_enabled"), "0"))),
-        Tweak(TweakId.NO_BLUETOOTH_SCAN, TweakGroup.BATTERY, true, listOf(SettingTarget(g("ble_scan_always_enabled"), "0"))),
-        Tweak(TweakId.NO_WIFI_WAKEUP, TweakGroup.BATTERY, false, listOf(SettingTarget(g("wifi_wakeup_enabled"), "0"))),
-        Tweak(TweakId.APP_STANDBY, TweakGroup.BATTERY, true, listOf(SettingTarget(g("app_standby_enabled"), "1"))),
-        Tweak(TweakId.NO_SUGGESTIONS, TweakGroup.PRIVACY, true, listOf(
-            SettingTarget(g("com.miui.home.setting_recommend_app"), "0", requireExisting = true),
-            SettingTarget(g("toolbox_show_recommend"), "0", requireExisting = true),
-        )),
-        Tweak(TweakId.NO_DIAGNOSTICS, TweakGroup.PRIVACY, true, listOf(
-            SettingTarget(s("upload_log_pref"), "0", requireExisting = true),
-            SettingTarget(s("upload_debug_log_pref"), "0", requireExisting = true),
-        )),
-        Tweak(TweakId.AD_BLOCK_DNS, TweakGroup.PRIVACY, false, listOf(
-            *DnsSwitch.targets(DnsSwitch.AD_BLOCK_HOST).map { (key, value) -> SettingTarget(key, value) }.toTypedArray(),
-        )),
+        tweak(
+            TweakId.FAST_ANIMATIONS, TweakGroup.FLUIDITY,
+            g("window_animation_scale", "0.5", "1"), g("transition_animation_scale", "0.5", "1"), g("animator_duration_scale", "0.5", "1"), recommended = true,
+        ),
+        tweak(TweakId.FREEZE_CACHED_APPS, TweakGroup.FLUIDITY, g("cached_apps_freezer", "enabled", "disabled"), recommended = true),
+        tweak(TweakId.NO_WINDOW_BLUR, TweakGroup.FLUIDITY, g("disable_window_blurs", "1", "0")),
+        // El interruptor «Texturas avanzadas» de HyperOS escribe las dos.
+        tweak(TweakId.NO_TEXTURES, TweakGroup.FLUIDITY, s("background_blur_enable", "0", "1", true), s("material_style", "-1", "1", true)),
+        tweak(TweakId.SPEED_MODE, TweakGroup.FLUIDITY, y("speed_mode", "1", "0", true)),
+
+        tweak(TweakId.NO_ALWAYS_ON, TweakGroup.SCREEN, s("doze_always_on", "0", "1", true)),
+        tweak(TweakId.NO_TAP_TO_WAKE, TweakGroup.SCREEN, s("double_tap_to_wake", "0", "1", true), s("wake_gesture_enabled", "0", "1", true)),
+        tweak(TweakId.NO_PICKUP_WAKE, TweakGroup.SCREEN, y("pick_up_gesture_wakeup_mode", "0", "1", true)),
+        tweak(TweakId.NO_SCREEN_WATCH, TweakGroup.SCREEN, s("adaptive_sleep", "0", "1", true)),
+        tweak(TweakId.HIDE_GESTURE_LINE, TweakGroup.SCREEN, g("hide_gesture_line", "1", "0", true)),
+        tweak(TweakId.SHOW_NET_SPEED, TweakGroup.SCREEN, y("status_bar_show_network_speed", "1", "0", true)),
+        tweak(TweakId.ANY_SPLIT, TweakGroup.SCREEN, g("force_resizable_activities", "1", "0")),
+
+        tweak(TweakId.FAST_DOZE, TweakGroup.BATTERY, g("device_idle_constants", DOZE_SOON, null)),
+        tweak(TweakId.APP_STANDBY, TweakGroup.BATTERY, g("app_standby_enabled", "1", "0"), recommended = true),
+        tweak(TweakId.ADAPTIVE_BATTERY, TweakGroup.BATTERY, g("adaptive_battery_management_enabled", "1", "0"), recommended = true),
+        tweak(TweakId.NO_WIFI_SCAN, TweakGroup.BATTERY, g("wifi_scan_always_enabled", "0", "1"), recommended = true),
+        tweak(TweakId.NO_BLUETOOTH_SCAN, TweakGroup.BATTERY, g("ble_scan_always_enabled", "0", "1"), recommended = true),
+        // 7 es lo que pone Android: con cargador de pared, por USB o sin cable.
+        tweak(TweakId.NO_STAY_AWAKE, TweakGroup.BATTERY, g("stay_on_while_plugged_in", "0", "7"), recommended = true),
+
+        tweak(TweakId.NO_IDLE_DATA, TweakGroup.NETWORK, g("mobile_data_always_on", "0", "1"), recommended = true),
+        tweak(TweakId.DATA_SAVER, TweakGroup.NETWORK, SettingTarget(dataSaverKey, "true", "false", requireExisting = true)),
+        tweak(TweakId.NO_WIFI_TO_DATA, TweakGroup.NETWORK, y("wifi_assistant", "0", "1", true)),
+        tweak(TweakId.NO_WIFI_WAKEUP, TweakGroup.NETWORK, g("wifi_wakeup_enabled", "0", "1")),
+        tweak(TweakId.NO_OPEN_WIFI_NOTICE, TweakGroup.NETWORK, g("wifi_networks_available_notification_on", "0", "1", true)),
+        tweak(TweakId.TETHER_OFFLOAD, TweakGroup.NETWORK, g("tether_offload_disabled", "0", "1")),
+
+        tweak(TweakId.NO_DIAGNOSTICS, TweakGroup.PRIVACY, s("upload_log_pref", "0", "1", true), s("upload_debug_log_pref", "0", "1", true), recommended = true),
+        tweak(TweakId.NO_SUGGESTIONS, TweakGroup.PRIVACY, g("com.miui.home.setting_recommend_app", "0", "1", true), g("toolbox_show_recommend", "0", "1", true), recommended = true),
+        // Encenderlo y apagarlo lo lleva [DnsSwitch], que además comprueba que hay internet.
+        Tweak(TweakId.AD_BLOCK_DNS, TweakGroup.PRIVACY, false, DnsSwitch.targets(DnsSwitch.AD_BLOCK_HOST).map { (key, value) -> SettingTarget(key, value, null) }),
+        tweak(TweakId.HIDE_LOCK_CONTENT, TweakGroup.PRIVACY, s("lock_screen_allow_private_notifications", "0", "1", true)),
+        tweak(TweakId.HIDE_PASSWORDS, TweakGroup.PRIVACY, y("show_password", "0", "1")),
+        tweak(TweakId.CLIPBOARD_NOTICE, TweakGroup.PRIVACY, s("clipboard_show_access_notifications", "1", "0"), recommended = true),
+        tweak(TweakId.NO_SCREEN_READING, TweakGroup.PRIVACY, s("assist_structure_enabled", "0", "1"), s("assist_screenshot_enabled", "0", "1")),
+        tweak(TweakId.NO_CIRCLE_SEARCH, TweakGroup.PRIVACY, s("search_all_entrypoints_enabled", "0", "1", true)),
+
+        tweak(TweakId.NO_TOUCH_VIBRATION, TweakGroup.NOTICES, y("haptic_feedback_enabled", "0", "1")),
+        tweak(TweakId.NO_KEY_VIBRATION, TweakGroup.NOTICES, y("keyboard_vibration_enabled", "0", "1", true)),
+        tweak(TweakId.NO_TOUCH_SOUND, TweakGroup.NOTICES, y("sound_effects_enabled", "0", "1")),
+        tweak(TweakId.NO_LOCK_SOUND, TweakGroup.NOTICES, y("lockscreen_sounds_enabled", "0", "1")),
+        tweak(TweakId.NO_CHARGE_SOUND, TweakGroup.NOTICES, s("charging_sounds_enabled", "0", "1")),
+        tweak(TweakId.NO_BUBBLES, TweakGroup.NOTICES, s("notification_bubbles", "0", "1", true)),
+        tweak(TweakId.KEEP_NOTICE_HISTORY, TweakGroup.NOTICES, s("notification_history_enabled", "1", "0")),
+
         // Opciones de desarrollador que solo gastan. HyperOS trae alguna encendida de fábrica.
-        Tweak(TweakId.NO_MEMORY_PROFILING, TweakGroup.PROCESSOR, true, listOf(SettingTarget(g("force_enable_pss_profiling"), "0"))),
-        Tweak(TweakId.KEEP_ACTIVITIES, TweakGroup.PROCESSOR, true, listOf(SettingTarget(g("always_finish_activities"), "0"))),
-        Tweak(TweakId.NO_DEBUG_MARKS, TweakGroup.PROCESSOR, true, listOf(
-            SettingTarget(y("pointer_location"), "0"), SettingTarget(y("show_touches"), "0"), SettingTarget(g("enable_gpu_debug_layers"), "0"),
-        )),
-        Tweak(TweakId.NO_SPEED_LIMIT, TweakGroup.PROCESSOR, true, listOf(SettingTarget(g("ingress_rate_limit_bytes_per_second"), "-1"))),
-        Tweak(TweakId.NO_IDLE_DATA, TweakGroup.POWER, true, listOf(SettingTarget(g("mobile_data_always_on"), "0"))),
-        Tweak(TweakId.ADAPTIVE_BATTERY, TweakGroup.POWER, true, listOf(SettingTarget(g("adaptive_battery_management_enabled"), "1"))),
-        Tweak(TweakId.NO_STAY_AWAKE, TweakGroup.POWER, true, listOf(SettingTarget(g("stay_on_while_plugged_in"), "0"))),
-        Tweak(TweakId.NO_ALWAYS_ON, TweakGroup.POWER, false, listOf(SettingTarget(s("doze_always_on"), "0", requireExisting = true))),
-        Tweak(TweakId.NO_TAP_TO_WAKE, TweakGroup.POWER, false, listOf(
-            SettingTarget(s("double_tap_to_wake"), "0", requireExisting = true), SettingTarget(s("wake_gesture_enabled"), "0", requireExisting = true),
-        )),
-        Tweak(TweakId.TETHER_OFFLOAD, TweakGroup.POWER, false, listOf(SettingTarget(g("tether_offload_disabled"), "0"))),
+        tweak(TweakId.NO_MEMORY_PROFILING, TweakGroup.DEVELOPER, g("force_enable_pss_profiling", "0", "1"), recommended = true),
+        tweak(TweakId.NO_SYSTEM_DOWNLOADS, TweakGroup.DEVELOPER, g("ota_disable_automatic_update", "1", "0"), s("auto_download", "0", "1", true)),
+        tweak(TweakId.NO_CHILD_LIMIT, TweakGroup.DEVELOPER, g("settings_enable_monitor_phantom_procs", "false", "true")),
+        tweak(TweakId.KEEP_ACTIVITIES, TweakGroup.DEVELOPER, g("always_finish_activities", "0", null), recommended = true, repair = true),
+        tweak(
+            TweakId.NO_DEBUG_MARKS, TweakGroup.DEVELOPER,
+            y("pointer_location", "0", null), y("show_touches", "0", null), g("enable_gpu_debug_layers", "0", null), recommended = true, repair = true,
+        ),
+        tweak(TweakId.NO_SPEED_LIMIT, TweakGroup.DEVELOPER, g("ingress_rate_limit_bytes_per_second", "-1", null), recommended = true, repair = true),
     )
+
+    fun of(id: TweakId): Tweak = all.first { it.id == id }
 
     fun targetsFor(tweak: Tweak, current: Map<SettingKey, String?>): List<SettingTarget> =
         tweak.targets.filter { !it.requireExisting || current[it.key] != null }
@@ -83,14 +130,26 @@ object Tweaks {
         }
     }
 
-    /** Recomendadas que faltan. Quien ha elegido a propósito otra velocidad de animación no tiene nada pendiente. */
-    fun pending(states: Map<TweakId, TweakState>, chosen: Map<KnobId, String>): List<Tweak> = all.filter {
-        it.recommended && states[it.id] == TweakState.NOT_APPLIED && !(it.id == TweakId.FAST_ANIMATIONS && KnobId.ANIMATION_SPEED in chosen)
+    /** El estado que tendría si se devolviera lo guardado: dice si Glaciar lo encendió o lo apagó. */
+    fun original(tweak: Tweak, current: Map<SettingKey, String?>, saved: List<OriginalSetting>): TweakState = state(tweak, current + saved.associate { it.key to it.value })
+
+    /** Las reparaciones ya hechas no se enseñan: apagarlas sería estropear algo. */
+    fun isShown(tweak: Tweak, state: TweakState?, ours: Boolean): Boolean = state != null && state != TweakState.UNAVAILABLE && (!tweak.repair || ours || state == TweakState.NOT_APPLIED)
+
+    /**
+     * Recomendadas que faltan. Lo que se ha elegido a propósito no está pendiente: ni otra velocidad de animación, ni
+     * [declined], lo que se ha apagado con su interruptor.
+     */
+    fun pending(states: Map<TweakId, TweakState>, chosen: Map<KnobId, String>, declined: Set<TweakId> = emptySet()): List<Tweak> = all.filter {
+        it.recommended && states[it.id] == TweakState.NOT_APPLIED && it.id !in declined && !(it.id == TweakId.FAST_ANIMATIONS && KnobId.ANIMATION_SPEED in chosen)
     }
 
     /** Lo que falta por cambiar: lo que ya está bien no se toca ni se guarda para deshacerlo. */
     fun pendingTargets(tweak: Tweak, current: Map<SettingKey, String?>): List<SettingTarget> =
         targetsFor(tweak, current).filterNot { matches(it, current[it.key]) }
+
+    /** Lo que hay que escribir para quitarlo. */
+    fun offTargets(tweak: Tweak, current: Map<SettingKey, String?>): List<Pair<SettingKey, String?>> = targetsFor(tweak, current).map { it.key to it.off }
 
     private fun matches(target: SettingTarget, value: String?): Boolean {
         val effective = value ?: DEFAULTS[target.key.name] ?: return false
@@ -111,6 +170,10 @@ object Tweaks {
         "app_standby_enabled" to "1", "disable_window_blurs" to "0", "force_enable_pss_profiling" to "0", "always_finish_activities" to "0",
         "pointer_location" to "0", "show_touches" to "0", "enable_gpu_debug_layers" to "0", "ingress_rate_limit_bytes_per_second" to "-1",
         "mobile_data_always_on" to "1", "adaptive_battery_management_enabled" to "1", "stay_on_while_plugged_in" to "0", "tether_offload_disabled" to "0",
+        "show_password" to "1", "assist_structure_enabled" to "1", "assist_screenshot_enabled" to "1", "clipboard_show_access_notifications" to "1",
+        "notification_history_enabled" to "0", "force_resizable_activities" to "0", "ota_disable_automatic_update" to "0",
+        "settings_enable_monitor_phantom_procs" to "true", "haptic_feedback_enabled" to "1", "sound_effects_enabled" to "1", "lockscreen_sounds_enabled" to "1",
+        "charging_sounds_enabled" to "1",
     )
 }
 
@@ -129,6 +192,10 @@ object SettingsAllowList {
 
     /** El límite de descarga va en bytes por segundo, y -1 es sin límite. */
     private val LONG_NUMBER = Regex("^-?\\d{1,10}$")
+
+    private val BOOLEAN = Regex("^(true|false)$")
+    /** Tiempos del reposo, como «inactive_to=300000,idle_after_inactive_to=60000». El fabricante puede traer los suyos, y hay que poder devolverlos. */
+    private val IDLE_TIMES = Regex("^(?=.{3,1500}$)[a-z_]{1,60}=[0-9a-z.+-]{1,30}(,[a-z_]{1,60}=[0-9a-z.+-]{1,30})*$")
 
     /** Mínimo de la pantalla: por debajo no baja, aunque la imagen esté quieta. */
     val minRefreshKey = SettingKey(SettingsTable.SYSTEM, "min_refresh_rate")
@@ -149,6 +216,8 @@ object SettingsAllowList {
                 t.key.name == "cached_apps_freezer" -> FREEZER
                 t.key.name == "private_dns_mode" -> DNS_MODE
                 t.key.name == "private_dns_specifier" -> HOST
+                t.key.name == "device_idle_constants" -> IDLE_TIMES
+                t.key.name == "settings_enable_monitor_phantom_procs" || t.key.table == SettingsTable.POLICY -> BOOLEAN
                 t.key.name == "ingress_rate_limit_bytes_per_second" -> LONG_NUMBER
                 else -> FLAG
             })
@@ -168,5 +237,5 @@ object SettingsAllowList {
 
     fun canRead(key: SettingKey): Boolean = key in rules || key in roleKeys
     /** Un valor null significa borrar la clave (volver al valor de fábrica). */
-    fun canWrite(key: SettingKey, value: String?): Boolean = rules[key]?.let { value == null || it.matches(value) } ?: false
+    fun canWrite(key: SettingKey, value: String?): Boolean = rules[key]?.let { if (value == null) key.table != SettingsTable.POLICY else it.matches(value) } ?: false
 }

@@ -1,14 +1,16 @@
 # Estado del proyecto
 
-**Fase:** versión pública 0.9.2. Funciona de principio a fin en emulador y casi toda está comprobada también en el Xiaomi 17
-Ultra, incluidos los cambios que hace la app. Falta aclarar qué pasó allí con la prueba de esfuerzo.
+**Fase:** versión pública 0.10.0. Funciona de principio a fin en emulador. Lo que ya estaba en la 0.9.x está casi todo comprobado
+también en el Xiaomi 17 Ultra; los interruptores nuevos de la 0.10.0, no. Falta aclarar qué pasó allí con la prueba de esfuerzo.
 
 ## Verificado (emulador Android 17, Shizuku 13.6.0, versión firmada con R8)
-- 141 pruebas de dominio sin fallos y lint sin avisos.
+- 157 pruebas de dominio sin fallos y lint sin avisos.
 - 0.6.0, 0.7.0, 0.8.0 y 0.9.0 revisadas por un agente independiente: 15, 18, 23 y 18 hallazgos (los de la 0.9.0, en dos
   vueltas; los cambios de la segunda no se han vuelto a revisar, pero tienen prueba). Corregidos todos menos uno, aceptado: si Android no guarda el silencio como decisión del usuario, la app queda silenciada igual y puede volver a pedirlo.
 - 0.9.2 revisada por un agente independiente: 9 hallazgos y 4 sospechas. Corregidos todos salvo una sospecha, aceptada: el mínimo
   de pantalla se oculta en cualquier MIUI o HyperOS y solo está comprobado en el 17 Ultra. Los arreglos no se han vuelto a revisar.
+- 0.10.0 revisada por un agente independiente: 9 hallazgos y 4 sospechas. Corregidos los 9, con pruebas nuevas; los arreglos no se
+  han vuelto a revisar.
 - Puesta a punto, cachés, memoria, archivos y duplicados: contrastados con `pm`, `appops`, `settings` y `ls`.
 - Actualizador: de la 0.1.0 publicada a la 0.1.1 desde la propia app, también tras descartar el aviso de Android.
 - Modo frío: 60 Hz y ahorro de batería, y restauración exacta (incluso `120.00001`) al apagarlo, al reabrir la app y con
@@ -33,6 +35,10 @@ Ultra, incluidos los cambios que hace la app. Falta aclarar qué pasó allí con
 - Ajustes ocultos: los tres modos, cada cambio contrastado con `settings get`, y «Devolver todo» con los valores exactos de
   antes. Con «Máxima fluidez» la pantalla pasa de 60 a 120 Hz reales. Cambios hechos desde fuera: avisa, repone y, al deshacer,
   vuelve al valor de la persona. Lo mismo con Shizuku caído en medio.
+- Interruptores (0.10.0): tocados uno a uno comparando todas las tablas de ajustes antes y después. Cambian la clave prevista en
+  torno a un segundo y al repetir el toque vuelve el valor exacto. También varios toques seguidos, un cambio hecho por fuera, Shizuku
+  caído, el DNS en una red que lo bloquea y «Devolver todo» con lo aplicado desde la 0.9.2 publicada. Las claves de HyperOS se
+  crearon a mano en el emulador: eso prueba que se escriben y se devuelven, no que hagan efecto.
 - Tamaño y resolución: vuelve sola a los 20 s; también con la app muerta, con el proceso privilegiado muerto y tras reiniciar a
   mitad de la prueba (14 s después de arrancar Shizuku, sin abrir Glaciar).
 - Modo frío con el mínimo de pantalla en 120: baja a 60 y vuelve en los cuatro casos (normal, app, Shizuku y ambos muertos).
@@ -59,6 +65,8 @@ Con la 0.9.0 y una compilación previa a la 0.9.2, dejando cada cosa como estaba
 - Fluidez a 120 Hz: 1 fotograma tardío de 1.794 al desplazarse por Apps e Inicio, y ninguno de 540 al cambiar de pestaña.
 
 ## Sin verificar
+- **Interruptores de HyperOS de la 0.10.0:** qué clave escribir sale del código de Xiaomi; su efecto en el móvil está sin ver.
+- **Reposo profundo antes:** Android carga los tiempos, pero el emulador no tiene sensor de movimiento y no entra solo en reposo.
 - **Prueba de esfuerzo en el Xiaomi:** se perdió la conexión durante la prueba y el móvil dejó de
   verse como siempre por USB. Falta leer `getprop sys.boot.reason` y `dumpsys dropbox` para saber si se reinició y por qué.
   Desde la 0.9.2 no arranca enchufado, para a 45 °C de carcasa y recuerda si hubo un reinicio después de cortarse.

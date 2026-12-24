@@ -93,32 +93,25 @@ class HiddenViewModel(private val container: AppContainer) : ViewModel() {
     private suspend fun reload() {
         val settings = container.tweaks.snapshot()
         val marks = container.tweaks.debugMarks()
-        val others = container.display.isChangedByUs() || container.preferences.areGamesFree()
+        val others = container.hasOtherChanges()
         state.update { it.copy(settings = settings ?: it.settings, unreadable = settings == null, marks = marks ?: it.marks, othersChanged = others) }
     }
 
-    fun changes(profile: Profile, settings: SettingsSnapshot): ProfileChanges = Profiles.changes(profile, settings.tweaks, settings.knobs, settings.ours)
+    fun changes(profile: Profile, settings: SettingsSnapshot): ProfileChanges = Profiles.changes(profile, settings.tweaks, settings.knobs, settings.ours - settings.turnedOff)
 
     fun apply(id: ProfileId, changes: ProfileChanges) = change {
         container.preferences.setLastProfile(id)
         // Sin nada que cambiar, elegirlo ya es tenerlo.
         if (changes.count == 0) null else HiddenResult.Changed(container.tweaks.apply(changes), changes.count)
     }
-    fun apply(tweak: Tweak) = change { HiddenResult.Changed(container.tweaks.apply(listOf(tweak)).count, 1) }
     fun set(id: KnobId, option: String) = change { HiddenResult.Changed(if (container.tweaks.set(id, option)) 1 else 0, 1) }
-    fun undo(id: TweakId) = change { HiddenResult.Undone(container.tweaks.undo(id)) }
     fun undo(id: KnobId) = change { HiddenResult.Undone(container.tweaks.undo(id)) }
     fun clearMarks() = change { if (container.tweaks.clearDebugMarks()) HiddenResult.MarksCleared else HiddenResult.Changed(0, 1) }
 
     fun reapply(settings: SettingsSnapshot) = change { HiddenResult.Changed(container.tweaks.reapply(settings), settings.lostTweaks.size + settings.lostKnobs.size) }
     fun accept(settings: SettingsSnapshot) = change { if (container.tweaks.accept(settings)) null else HiddenResult.Changed(0, 1) }
 
-    fun undoAll() = change {
-        val settings = container.tweaks.undoAll()
-        val display = container.display.undo()
-        val games = !container.preferences.areGamesFree() || container.games.setCapLifted(false)
-        HiddenResult.Undone(settings && display && games)
-    }
+    fun undoAll() = change { HiddenResult.Undone(container.undoEverything()) }
 
     private fun change(block: suspend () -> HiddenResult?) {
         if (state.value.busy) return
@@ -145,7 +138,6 @@ fun HiddenScreen(container: AppContainer, onBack: () -> Unit) {
     val context = LocalContext.current
     var openKnob by remember { mutableStateOf<KnobId?>(null) }
     var openProfile by remember { mutableStateOf<Profile?>(null) }
-    var confirmUndo by remember { mutableStateOf(false) }
     WhenVisible(access) { vm.refresh() }
 
     val result = state.result?.text()
@@ -184,16 +176,6 @@ fun HiddenScreen(container: AppContainer, onBack: () -> Unit) {
             item(knob.id.name, contentType = "knob") { KnobCard(knob.id, knob.id.label(context, reading), knob.id in knobsOurs, state.busy, { openKnob = knob.id }, { vm.undo(knob.id) }) }
         }
         item("cap") { GameCapCard(container) }
-        TweakGroup.entries.filter { it.hidden }.forEach { group ->
-            val tweaks = Tweaks.all.filter { it.group == group && settings.tweaks[it.id] != TweakState.UNAVAILABLE }
-            if (tweaks.isEmpty()) return@forEach
-            item("group-$group") { SectionTitle(stringResource(group.title)) }
-            tweaks.forEach { tweak ->
-                item(tweak.id.name, contentType = "tweak") {
-                    TweakCard(tweak, settings.tweaks[tweak.id] == TweakState.APPLIED, tweak.id in settings.ours, state.busy, { vm.apply(tweak) }, { vm.undo(tweak.id) })
-                }
-            }
-        }
         if (state.marks.isNotEmpty()) item("marks") {
             Panel {
                 Text(stringResource(R.string.marks_title), style = MaterialTheme.typography.titleMedium)
@@ -207,9 +189,7 @@ fun HiddenScreen(container: AppContainer, onBack: () -> Unit) {
                 Hint(stringResource(R.string.myths_text), Modifier.padding(top = 6.dp))
             }
         }
-        if (settings.ours.isNotEmpty() || knobsOurs.isNotEmpty() || state.othersChanged) item("undo") {
-            SoftButton(stringResource(R.string.undo_everything), { confirmUndo = true }, Modifier.fillMaxWidth(), enabled = !state.busy)
-        }
+        if (settings.ours.isNotEmpty() || knobsOurs.isNotEmpty() || state.othersChanged) item("undo") { UndoEverything(enabled = !state.busy, vm::undoAll) }
     }
 
     val settings = state.settings
@@ -221,11 +201,28 @@ fun HiddenScreen(container: AppContainer, onBack: () -> Unit) {
     openProfile?.let { profile ->
         if (settings != null) ProfileSheet(profile, vm.changes(profile, settings), { openProfile = null }) { vm.apply(profile.id, it) }
     }
-    if (confirmUndo) Confirm(stringResource(R.string.undo_everything), stringResource(R.string.undo_everything_text), stringResource(R.string.undo), vm::undoAll, { confirmUndo = false })
+}
+
+/** La pantalla y los juegos también se devuelven con «Devolver todo», y no están entre los ajustes. */
+internal suspend fun AppContainer.hasOtherChanges(): Boolean = display.isChangedByUs() || preferences.areGamesFree()
+
+/** @return true si no ha quedado nada de Glaciar puesto. */
+internal suspend fun AppContainer.undoEverything(): Boolean {
+    val settings = tweaks.undoAll()
+    val screen = display.undo()
+    val cap = !preferences.areGamesFree() || games.setCapLifted(false)
+    return settings && screen && cap
 }
 
 @Composable
-private fun HiddenResult.text(): String = when (this) {
+internal fun UndoEverything(enabled: Boolean, onUndo: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    SoftButton(stringResource(R.string.undo_everything), { confirm = true }, Modifier.fillMaxWidth(), enabled = enabled)
+    if (confirm) Confirm(stringResource(R.string.undo_everything), stringResource(R.string.undo_everything_text), stringResource(R.string.undo), onUndo, { confirm = false })
+}
+
+@Composable
+internal fun HiddenResult.text(): String = when (this) {
     is HiddenResult.Changed -> when (done) {
         0 -> stringResource(R.string.hidden_failed)
         total -> pluralStringResource(R.plurals.result_tweaks, done, done)
@@ -237,7 +234,7 @@ private fun HiddenResult.text(): String = when (this) {
 
 /** Algo que se dejó puesto y ya no está. Se dice qué es: puede haber sido una actualización o la propia persona. */
 @Composable
-private fun LostCard(settings: SettingsSnapshot, count: Int, busy: Boolean, onReapply: () -> Unit, onAccept: () -> Unit) = Panel {
+internal fun LostCard(settings: SettingsSnapshot, count: Int, busy: Boolean, onReapply: () -> Unit, onAccept: () -> Unit) = Panel {
     val names = settings.lostTweaks.map { stringResource(it.title) } + settings.lostKnobs.map { stringResource(it.title) }
     Text(pluralStringResource(R.plurals.lost_title, count, count), style = MaterialTheme.typography.titleMedium)
     Hint(stringResource(R.string.lost_text, names.joinToString(" · ")), Modifier.padding(top = 6.dp, bottom = 14.dp))

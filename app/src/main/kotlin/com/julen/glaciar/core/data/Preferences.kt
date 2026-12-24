@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.julen.glaciar.domain.DisplayOverride
 import com.julen.glaciar.domain.DnsMark
 import com.julen.glaciar.domain.KnobId
+import com.julen.glaciar.domain.TweakId
 import com.julen.glaciar.domain.ProfileId
 import com.julen.glaciar.domain.CopyRecord
 import com.julen.glaciar.domain.CutRecord
@@ -51,7 +52,7 @@ class Preferences(private val context: Context) {
         val muted = stringSetPreferencesKey("muted_apps")
         val firewallOurs = booleanPreferencesKey("firewall_ours")
         val knobs = stringSetPreferencesKey("chosen_knobs")
-        val pinnedScreens = stringSetPreferencesKey("pinned_screens")
+        val declined = stringSetPreferencesKey("declined_tweaks")
         val profile = stringPreferencesKey("last_profile")
         val stressBoot = intPreferencesKey("stress_boot")
         val gamesFree = intPreferencesKey("games_uncapped_boot")
@@ -117,15 +118,16 @@ class Preferences(private val context: Context) {
         p[K.knobs] = if (value == null) others else others + "$id=$value"
     }.let { }
 
-    /** Último modo elegido en «Ajustes ocultos». */
+    /** Los que se han apagado con su interruptor: no se vuelven a proponer. */
+    val declinedTweaks: Flow<Set<TweakId>> = context.store.data.map { p -> p[K.declined].orEmpty().mapNotNullTo(HashSet()) { name -> TweakId.entries.firstOrNull { it.name == name } } as Set<TweakId> }.distinctUntilChanged()
+    suspend fun setDeclined(ids: Collection<TweakId>, value: Boolean) = context.store.edit { p ->
+        val names = ids.map { it.name }.toSet()
+        p[K.declined] = if (value) p[K.declined].orEmpty() + names else p[K.declined].orEmpty() - names
+    }.let { }
+
+    /** Último modo elegido en «Modos de uso». */
     val lastProfile: Flow<ProfileId?> = context.store.data.map { p -> ProfileId.entries.firstOrNull { it.name == p[K.profile] } }.distinctUntilChanged()
     suspend fun setLastProfile(id: ProfileId) = context.store.edit { it[K.profile] = id.name }.let { }
-
-    val pinnedScreens: Flow<Set<String>> = context.store.data.map { it[K.pinnedScreens].orEmpty() }.distinctUntilChanged()
-    suspend fun setScreenPinned(id: String, pinned: Boolean) = context.store.edit { p ->
-        val now = p[K.pinnedScreens].orEmpty()
-        p[K.pinnedScreens] = if (pinned) now + id else now - id
-    }.let { }
 
     /** El usuario ha quitado el tope de los juegos. Android lo olvida al reiniciar y hay que reponerlo. */
     suspend fun areGamesFree(): Boolean = gamesFreeSince() != null

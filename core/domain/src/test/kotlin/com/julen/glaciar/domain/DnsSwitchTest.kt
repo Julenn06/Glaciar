@@ -46,6 +46,24 @@ class DnsSwitchTest {
         assertEquals(DnsMark(), phone.mark); assertTrue(phone.saved.isEmpty())
     }
 
+    @Test fun `si el nuevo no funciona se queda el que se habia elegido antes`() = runBlocking {
+        val phone = Phone(mode to "opportunistic", host to null)
+        assertEquals(DnsOutcome.CHANGED, phone.dns.use("dns.google")); assertEquals(DnsOutcome.REVERTED, phone.dns.use(DnsSwitch.AD_BLOCK_HOST))
+        assertEquals<Pair<String?, String?>>("hostname" to "dns.google", phone.now()); assertEquals(DnsMark("dns.google"), phone.mark)
+        assertTrue(phone.dns.undo()); assertEquals<Pair<String?, String?>>("opportunistic" to null, phone.now())
+    }
+
+    @Test fun `apagarlo vuelve al original y si tambien era el de AdGuard pasa al automatico`() = runBlocking {
+        val ours = Phone(mode to "hostname", host to "mio.example", reachable = setOf(DnsSwitch.AD_BLOCK_HOST))
+        assertEquals(DnsOutcome.CHANGED, ours.dns.use(DnsSwitch.AD_BLOCK_HOST)); assertTrue(ours.dns.off())
+        assertEquals<Pair<String?, String?>>("hostname" to "mio.example", ours.now())
+        val reinstalled = Phone(mode to "hostname", host to DnsSwitch.AD_BLOCK_HOST)
+        assertTrue(reinstalled.dns.off()); assertEquals("opportunistic", reinstalled.values[mode])
+        assertTrue(reinstalled.saved.isEmpty()); assertEquals(DnsMark(), reinstalled.mark)
+        reinstalled.writable = false; reinstalled.values[mode] = "hostname"
+        assertEquals(false, reinstalled.dns.off(), "sin poder leer no se da por apagado")
+    }
+
     @Test fun `cambiar varias veces nunca pierde el original`() = runBlocking {
         val phone = Phone(mode to "hostname", host to "mio.example")
         assertEquals(DnsOutcome.CHANGED, phone.dns.use("dns.google")); assertEquals(DnsOutcome.CHANGED, phone.dns.use("one.one.one.one"))

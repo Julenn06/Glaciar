@@ -4,9 +4,11 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Display
 import android.widget.Toast
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -23,6 +25,7 @@ import com.julen.glaciar.core.system.BatteryRepository
 import com.julen.glaciar.core.system.Cleaner
 import com.julen.glaciar.core.system.CoolingController
 import com.julen.glaciar.core.system.DeviceMonitor
+import com.julen.glaciar.core.system.DisplayRepository
 import com.julen.glaciar.core.system.FilesRepository
 import com.julen.glaciar.core.system.FirewallRepository
 import com.julen.glaciar.core.system.GamesRepository
@@ -32,6 +35,7 @@ import com.julen.glaciar.core.system.Optimizer
 import com.julen.glaciar.core.system.PersistentDnsMemory
 import com.julen.glaciar.core.system.PhotosRepository
 import com.julen.glaciar.core.system.PrivacyRepository
+import com.julen.glaciar.core.system.ScreensRepository
 import com.julen.glaciar.core.system.SettingsWriter
 import com.julen.glaciar.core.system.StorageRepository
 import com.julen.glaciar.core.system.StressTest
@@ -39,6 +43,7 @@ import com.julen.glaciar.core.system.TweaksRepository
 import com.julen.glaciar.core.system.VideoCompressor
 import com.julen.glaciar.core.system.VideosRepository
 import com.julen.glaciar.core.update.Updater
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -81,10 +86,16 @@ class AppContainer(val context: Context) {
     val firewall by lazy { FirewallRepository(context, privileged, apps, preferences, dao, io) }
     val notices by lazy { NoticesRepository(context, privileged, apps, dao, preferences, io) }
     val privacy by lazy { PrivacyRepository(context, privileged, apps, dao, io) }
-    val games by lazy { GamesRepository(context, privileged, apps, dao, io) }
+    val games by lazy { GamesRepository(context, privileged, apps, dao, preferences, io) }
     val stress by lazy { StressTest(monitor, dao) }
+    /** Lo más que da la pantalla, no a lo que va ahora. */
+    val maxHz: Int by lazy {
+        context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.supportedModes?.maxOfOrNull { it.refreshRate }?.roundToInt() ?: 60
+    }
     private val writer by lazy { SettingsWriter(privileged, dao) }
-    val tweaks by lazy { TweaksRepository(privileged, writer, dao, PersistentDnsMemory(context, preferences)) { network.works(it) } }
+    val tweaks by lazy { TweaksRepository(privileged, writer, dao, preferences, PersistentDnsMemory(context, preferences), maxHz, { cooling.isHoldingScreen() }) { network.works(it) } }
+    val display by lazy { DisplayRepository(privileged, preferences, dao, scope) }
+    val screens by lazy { ScreensRepository(context, preferences, io) }
     val cooling by lazy { CoolingController(context, privileged, writer, apps, monitor, dao) }
     val optimizer by lazy { Optimizer(privileged, apps, cleaner, tweaks) }
     val updater by lazy { Updater(context, preferences, io, scope) }
@@ -115,6 +126,8 @@ class GlaciarApp : Application() {
                     attempt("modo frío") { container.cooling.recover() }
                     attempt("DNS") { container.tweaks.recover() }
                     attempt("cortafuegos") { container.firewall.restore() }
+                    attempt("juegos") { container.games.restoreCap() }
+                    attempt("pantalla") { container.display.recover() }
                 }
         }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

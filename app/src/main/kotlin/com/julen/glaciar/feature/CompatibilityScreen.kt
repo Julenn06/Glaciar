@@ -34,6 +34,8 @@ import com.julen.glaciar.AppContainer
 import com.julen.glaciar.BuildConfig
 import com.julen.glaciar.R
 import com.julen.glaciar.core.shizuku.ShizukuState
+import com.julen.glaciar.core.system.HiddenPage
+import com.julen.glaciar.domain.KnobId
 import com.julen.glaciar.domain.SettingsAllowList
 import com.julen.glaciar.domain.TweakState
 import com.julen.glaciar.domain.Tweaks
@@ -58,13 +60,18 @@ private suspend fun inspect(container: AppContainer, context: Context): List<Che
     val shizuku = container.shizuku.state.value as? ShizukuState.Ready
     // Sin Shizuku no se puede leer: es distinto de que el móvil no lo tenga.
     val unread = if (shizuku == null) context.getString(R.string.compat_unread) else none
+    // Con Shizuku en marcha y sin respuesta: ha fallado la lectura, no es que el móvil no lo tenga.
+    val unreadNow = context.getString(if (shizuku == null) R.string.compat_unread else R.string.compat_no_answer)
     val thermal = container.monitor.readThermal()
     fun sensor(@StringRes label: Int, value: Float?) =
         Check(R.string.compat_sensors, context.getString(label), value?.let { context.getString(R.string.degrees, it) } ?: unread, value != null)
 
     val rates = context.display.supportedModes.map { it.refreshRate.roundToInt() }.distinct().sorted().joinToString(" · ")
     val keys = container.privileged.takeIf { shizuku != null }?.readSettings(SettingsAllowList.refreshKeys)
-    val states = container.tweaks.takeIf { shizuku != null }?.states()
+    val states = container.tweaks.takeIf { shizuku != null }?.snapshot()
+    val pages = container.screens.available()
+    val display = if (shizuku != null) container.display.now() else null
+    val cap = if (shizuku != null) container.games.cap() else null
     val cache = container.cleaner.totalCache()
     val live = container.battery.live()
     val usage = if (shizuku != null) container.battery.usage() else null
@@ -94,7 +101,7 @@ private suspend fun inspect(container: AppContainer, context: Context): List<Che
         add(Check(R.string.group_control, context.getString(R.string.tool_notices), notices?.let { context.resources.getQuantityString(R.plurals.notices_period, it.days, it.days) } ?: if (usageAccess) none else context.getString(R.string.compat_no_usage), notices != null))
         if (keys != null) SettingsAllowList.refreshKeys.forEach { add(Check(R.string.compat_refresh, it.name, keys[it] ?: none, keys[it] != null)) }
         if (states != null) Tweaks.all.forEach { tweak ->
-            val state = states[tweak.id]
+            val state = states.tweaks[tweak.id]
             val text = when (state) {
                 TweakState.APPLIED -> R.string.tweak_applied
                 TweakState.NOT_APPLIED -> R.string.compat_available
@@ -102,6 +109,13 @@ private suspend fun inspect(container: AppContainer, context: Context): List<Che
             }
             add(Check(R.string.compat_tweaks, context.getString(tweak.id.title), context.getString(text), state != null && state != TweakState.UNAVAILABLE))
         }
+        if (states != null) container.tweaks.knobs.forEach { knob ->
+            val now = states.knobs[knob.id]
+            add(Check(R.string.tool_hidden, context.getString(knob.id.title), now?.let { knob.id.label(context, it) } ?: if (states.cooling && knob.id == KnobId.STEADY_REFRESH) context.getString(R.string.compat_cooling) else none, now != null))
+        }
+        add(Check(R.string.tool_hidden, context.getString(R.string.cap_short), when { cap == null -> unreadNow; cap.lifted -> context.getString(R.string.cap_off); cap.limit == null -> none; else -> context.getString(R.string.cap_on, cap.limit) }, cap?.limit != null))
+        add(Check(R.string.tool_hidden, context.getString(R.string.tool_display), display?.let { "${it.size.width} × ${it.size.height} · ${it.dpi} dpi" } ?: unreadNow, display != null && container.display.canChange(display)))
+        HiddenPage.entries.forEach { add(Check(R.string.tool_screens, context.getString(it.title), context.getString(if (it in pages) R.string.compat_opens else R.string.compat_none), it in pages)) }
     }
 }
 

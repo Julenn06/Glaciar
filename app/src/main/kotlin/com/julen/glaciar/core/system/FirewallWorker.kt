@@ -30,9 +30,13 @@ import kotlinx.coroutines.launch
 class FirewallWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as GlaciarApp).container
-        val lost = if (container.privileged.awaitReady(CONNECT_MS)) container.firewall.restore() else container.firewall.pending()
-        if (lost == 0) { NotificationManagerCompat.from(applicationContext).cancel(ID); return Result.success() }
-        notify(lost)
+        val ready = container.privileged.awaitReady(CONNECT_MS)
+        val lost = if (ready) container.firewall.restore() else container.firewall.pending()
+        val games = if (ready) container.games.restoreCap() else !container.preferences.areGamesFree()
+        val display = if (ready) container.display.recover() else container.preferences.displayTrial() == null
+        // Solo se avisa de los cortes: que un juego vuelva a ir a 60 no engaña a nadie sobre su privacidad.
+        if (lost == 0) NotificationManagerCompat.from(applicationContext).cancel(ID) else notify(lost)
+        if (lost == 0 && games && display) return Result.success()
         return if (runAttemptCount + 1 < ATTEMPTS) Result.retry() else Result.failure()
     }
 
@@ -68,7 +72,7 @@ class FirewallWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 }
 
-/** Móvil recién encendido. Solo trabaja si hay algún corte que reponer. */
+/** Móvil recién encendido. Solo trabaja si hay algo que Android olvida al reiniciar. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
@@ -76,11 +80,11 @@ class BootReceiver : BroadcastReceiver() {
         val pending = goAsync()
         container.scope.launch {
             try {
-                if (container.preferences.cuts().isNotEmpty()) FirewallWorker.schedule(context.applicationContext)
+                if (container.preferences.cuts().isNotEmpty() || container.preferences.areGamesFree() || container.preferences.displayTrial() != null) FirewallWorker.schedule(context.applicationContext)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e("Glaciar", "No se pudo preparar el cortafuegos tras reiniciar", e)
+                Log.e("Glaciar", "No se pudo preparar la reposición tras reiniciar", e)
             } finally {
                 pending.finish()
             }

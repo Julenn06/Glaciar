@@ -29,4 +29,10 @@ interface IPrivilegedService {
 
     /** La última sesión que este proceso devolvió por su cuenta. 0 = ninguna. */
     long givenBack() = 9;
+
+    /** Resolución y densidad. Cero = lo de fábrica. Con [trial] vuelve sola a lo anterior si no se confirma a tiempo. */
+    Bundle setDisplay(int width, int height, int dpi, boolean trial) = 10;
+
+    /** Termina la prueba: quedarse con ella o volver. false = no había ninguna en marcha o no se ha podido volver. */
+    boolean endTrial(boolean keep) = 11;
 }

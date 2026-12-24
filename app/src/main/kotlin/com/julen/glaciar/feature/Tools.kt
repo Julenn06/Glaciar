@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bolt
@@ -27,6 +28,8 @@ import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoSettings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,10 +48,13 @@ import com.julen.glaciar.ui.component.SectionTitle
 import com.julen.glaciar.ui.glass.Panel
 import com.kyant.shapes.RoundedRectangle
 
-enum class ToolGroup(@StringRes val title: Int) { SPACE(R.string.group_space), ENERGY(R.string.group_energy), CONTROL(R.string.group_control), POWER(R.string.group_power) }
+enum class ToolGroup(@StringRes val title: Int) { DEEP(R.string.group_deep), SPACE(R.string.group_space), ENERGY(R.string.group_energy), CONTROL(R.string.group_control), POWER(R.string.group_power) }
 
 /** El nombre se guarda en la pila de navegación: no renombrar. */
 enum class Tool(val group: ToolGroup, val icon: ImageVector, @StringRes val title: Int, @StringRes val text: Int) {
+    HIDDEN(ToolGroup.DEEP, Icons.Rounded.Tune, R.string.tool_hidden, R.string.tool_hidden_text),
+    SCREENS(ToolGroup.DEEP, Icons.Rounded.TravelExplore, R.string.tool_screens, R.string.tool_screens_text),
+    DISPLAY(ToolGroup.DEEP, Icons.Rounded.AspectRatio, R.string.tool_display, R.string.tool_display_text),
     STORAGE(ToolGroup.SPACE, Icons.Rounded.DonutLarge, R.string.tool_storage, R.string.tool_storage_text),
     PHOTOS(ToolGroup.SPACE, Icons.Rounded.PhotoLibrary, R.string.tool_photos, R.string.tool_photos_text),
     REVIEW(ToolGroup.SPACE, Icons.Rounded.Style, R.string.tool_review, R.string.tool_review_text),
@@ -87,16 +93,22 @@ private fun Tile(tool: Tool, modifier: Modifier, onClick: () -> Unit) {
     val spoken = title + ". " + stringResource(tool.text)
     Panel(modifier.semantics(mergeDescendants = true) { contentDescription = spoken }, padding = 14.dp, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), RoundedRectangle(13.dp)), Alignment.Center) {
-                Icon(tool.icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-            }
+            ToolIcon(tool)
             FitText(title, MaterialTheme.typography.titleSmall, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
+internal fun ToolIcon(tool: Tool) = Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f), RoundedRectangle(13.dp)), Alignment.Center) {
+    Icon(tool.icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
 fun ToolScreen(tool: Tool, container: AppContainer, onBack: () -> Unit) = when (tool) {
+    Tool.HIDDEN -> HiddenScreen(container, onBack)
+    Tool.SCREENS -> ScreensScreen(container, onBack)
+    Tool.DISPLAY -> DisplayScreen(container, onBack)
     Tool.BATTERY -> BatteryScreen(container, onBack)
     Tool.STORAGE -> StorageScreen(container, onBack)
     Tool.PHOTOS -> PhotosScreen(container, onBack)

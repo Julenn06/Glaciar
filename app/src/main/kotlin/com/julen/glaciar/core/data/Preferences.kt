@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.julen.glaciar.domain.DisplayOverride
 import com.julen.glaciar.domain.DnsMark
+import com.julen.glaciar.domain.KnobId
 import com.julen.glaciar.domain.CopyRecord
 import com.julen.glaciar.domain.CutRecord
 import com.julen.glaciar.domain.Seen
@@ -47,6 +49,11 @@ class Preferences(private val context: Context) {
         val cuts = stringSetPreferencesKey("cut_apps")
         val muted = stringSetPreferencesKey("muted_apps")
         val firewallOurs = booleanPreferencesKey("firewall_ours")
+        val knobs = stringSetPreferencesKey("chosen_knobs")
+        val pinnedScreens = stringSetPreferencesKey("pinned_screens")
+        val gamesFree = intPreferencesKey("games_uncapped_boot")
+        val displayBefore = stringPreferencesKey("display_before")
+        val displayTrial = stringPreferencesKey("display_trial")
     }
 
     val flow: Flow<Prefs> = context.store.data.map { p ->
@@ -95,6 +102,35 @@ class Preferences(private val context: Context) {
     /** El cortafuegos lo encendió Glaciar: solo entonces le toca apagarlo. */
     suspend fun isFirewallOurs(): Boolean = context.store.data.first()[K.firewallOurs] ?: false
     suspend fun setFirewallOurs(value: Boolean) = context.store.edit { it[K.firewallOurs] = value }.let { }
+
+    /** Valor elegido en cada ajuste de varios valores: sin él no se sabría si HyperOS lo ha cambiado después. */
+    val chosenKnobs: Flow<Map<KnobId, String>> = context.store.data.map { p ->
+        p[K.knobs].orEmpty().mapNotNull { entry -> KnobId.entries.firstOrNull { it.name == entry.substringBefore('=') }?.let { it to entry.substringAfter('=') } }.toMap()
+    }.distinctUntilChanged()
+
+    /** @param value null = ya no hay nada elegido. */
+    suspend fun setChosenKnob(id: KnobId, value: String?) = context.store.edit { p ->
+        val others = p[K.knobs].orEmpty().filterTo(HashSet()) { !it.startsWith("$id=") }
+        p[K.knobs] = if (value == null) others else others + "$id=$value"
+    }.let { }
+
+    val pinnedScreens: Flow<Set<String>> = context.store.data.map { it[K.pinnedScreens].orEmpty() }.distinctUntilChanged()
+    suspend fun setScreenPinned(id: String, pinned: Boolean) = context.store.edit { p ->
+        val now = p[K.pinnedScreens].orEmpty()
+        p[K.pinnedScreens] = if (pinned) now + id else now - id
+    }.let { }
+
+    /** El usuario ha quitado el tope de los juegos. Android lo olvida al reiniciar y hay que reponerlo. */
+    suspend fun areGamesFree(): Boolean = gamesFreeSince() != null
+    /** Número de arranque del móvil en el que se quitó. Null = el tope sigue siendo el de Android. */
+    suspend fun gamesFreeSince(): Int? = context.store.data.first()[K.gamesFree]
+    suspend fun setGamesFree(boot: Int?) = context.store.edit { if (boot == null) it.remove(K.gamesFree) else it[K.gamesFree] = boot }.let { }
+
+    /** Pantalla que tenía el usuario antes del primer cambio, y la que había antes de la prueba en marcha. */
+    suspend fun displayBefore(): DisplayOverride? = context.store.data.first()[K.displayBefore]?.let(DisplayOverride::parse)
+    suspend fun setDisplayBefore(value: DisplayOverride?) = context.store.edit { if (value == null) it.remove(K.displayBefore) else it[K.displayBefore] = "$value" }.let { }
+    suspend fun displayTrial(): DisplayOverride? = context.store.data.first()[K.displayTrial]?.let(DisplayOverride::parse)
+    suspend fun setDisplayTrial(value: DisplayOverride?) = context.store.edit { if (value == null) it.remove(K.displayTrial) else it[K.displayTrial] = "$value" }.let { }
 
     suspend fun setTheme(value: ThemeMode) = context.store.edit { it[K.theme] = value.name }.let { }
     suspend fun setLivingBackground(value: Boolean) = context.store.edit { it[K.living] = value }.let { }

@@ -288,6 +288,7 @@ fun ListRow(
     onLongClick: Pair<String, () -> Unit>? = null,
     /** Opción única: TalkBack la anuncia como tal y no como casilla. */
     single: Boolean = false,
+    trailing: @Composable () -> Unit = {},
     onClick: (() -> Unit)? = null,
 ) {
     val action = when {
@@ -314,6 +315,7 @@ fun ListRow(
             if (onCheck == null) CheckDrop(checked)
             else Box(Modifier.size(48.dp).clip(CircleShape).toggleable(checked, role = Role.Checkbox) { onCheck() }.semantics { contentDescription = title }, Alignment.Center) { CheckDrop(checked) }
         }
+        trailing()
     }
 }
 

@@ -124,9 +124,12 @@ class CoolingController(
 
     /** @return true si no había nada que bajar: ni la frecuencia ni el ahorro. */
     private suspend fun applyMeasures(stopPackages: List<String>, wasSaving: Boolean, id: Long): Boolean {
-        val keys = SettingsAllowList.refreshKeys
+        val min = SettingsAllowList.minRefreshKey
+        val keys = SettingsAllowList.refreshKeys + min
         // Las claves de HyperOS solo se tocan si este móvil las usa.
-        val current = privileged.readSettings(keys)?.filter { (key, value) -> key.table == SettingsTable.SYSTEM || value != null }
+        val current = privileged.readSettings(keys)?.filter { (key, value) ->
+            if (key == min) CoolingPolicy.holdsFast(value) else key.table == SettingsTable.SYSTEM || value != null
+        }
         val faster = current?.filterValues { !Tweaks.sameValue(it, SLOW) }.orEmpty()
         watched = faster
         dao.saveOriginal(SavedSetting(SCOPE_ID, "cooling", "session", "$id", 0))
@@ -203,6 +206,9 @@ class CoolingController(
         // Espera a que termine la sesión que hubiera: así no borra lo que anote la siguiente.
         lock.withLock { forgetAll(); CoolingRestoreWorker.cancel(context) }
     }
+
+    /** Hay una frecuencia bajada por el modo frío, aunque la sesión muriera sin poder devolverla. */
+    suspend fun isHoldingScreen(): Boolean = _session.value != null || dao.saved(SCOPE).isNotEmpty()
 
     /** Devuelve lo que quedó cambiado si Android mató la app a medias. Con una sesión en marcha no hace nada. */
     suspend fun recover(): Boolean {

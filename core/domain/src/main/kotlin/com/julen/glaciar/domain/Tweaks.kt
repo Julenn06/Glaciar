@@ -1,5 +1,7 @@
 package com.julen.glaciar.domain
 
+import kotlin.math.abs
+
 enum class SettingsTable(val id: String) { GLOBAL("global"), SECURE("secure"), SYSTEM("system") }
 
 data class SettingKey(val table: SettingsTable, val name: String)
@@ -7,12 +9,16 @@ data class SettingKey(val table: SettingsTable, val name: String)
 /** [requireExisting]: clave propia de HyperOS; si el móvil no la tiene, el ajuste no se ofrece en vez de crearla. */
 data class SettingTarget(val key: SettingKey, val value: String, val requireExisting: Boolean = false)
 
-enum class TweakGroup { FLUIDITY, BATTERY, PRIVACY }
+/** @param hidden solo se enseña en «Ajustes ocultos»; los recomendados se aplican igual con los demás. */
+enum class TweakGroup(val hidden: Boolean = false) { FLUIDITY, BATTERY, PRIVACY, PROCESSOR(true), POWER(true) }
 
+/** El nombre se guarda en la base de datos: no renombrar. */
 enum class TweakId {
     FAST_ANIMATIONS, FREEZE_CACHED_APPS, NO_WINDOW_BLUR,
     NO_WIFI_SCAN, NO_BLUETOOTH_SCAN, NO_WIFI_WAKEUP, APP_STANDBY,
     NO_SUGGESTIONS, NO_DIAGNOSTICS, AD_BLOCK_DNS,
+    NO_MEMORY_PROFILING, KEEP_ACTIVITIES, NO_DEBUG_MARKS, NO_SPEED_LIMIT,
+    NO_IDLE_DATA, ADAPTIVE_BATTERY, NO_STAY_AWAKE, NO_ALWAYS_ON, NO_TAP_TO_WAKE, TETHER_OFFLOAD,
 }
 
 /** @param recommended false = cambia algo que se nota o es cuestión de gustos: se ofrece, pero no entra en "aplicar todo". */
@@ -23,6 +29,7 @@ enum class TweakState { APPLIED, NOT_APPLIED, UNAVAILABLE }
 object Tweaks {
     private fun g(name: String) = SettingKey(SettingsTable.GLOBAL, name)
     private fun s(name: String) = SettingKey(SettingsTable.SECURE, name)
+    private fun y(name: String) = SettingKey(SettingsTable.SYSTEM, name)
 
     val all: List<Tweak> = listOf(
         Tweak(TweakId.FAST_ANIMATIONS, TweakGroup.FLUIDITY, true, listOf(
@@ -47,6 +54,21 @@ object Tweaks {
         Tweak(TweakId.AD_BLOCK_DNS, TweakGroup.PRIVACY, false, listOf(
             *DnsSwitch.targets(DnsSwitch.AD_BLOCK_HOST).map { (key, value) -> SettingTarget(key, value) }.toTypedArray(),
         )),
+        // Opciones de desarrollador que solo gastan. HyperOS trae alguna encendida de fábrica.
+        Tweak(TweakId.NO_MEMORY_PROFILING, TweakGroup.PROCESSOR, true, listOf(SettingTarget(g("force_enable_pss_profiling"), "0"))),
+        Tweak(TweakId.KEEP_ACTIVITIES, TweakGroup.PROCESSOR, true, listOf(SettingTarget(g("always_finish_activities"), "0"))),
+        Tweak(TweakId.NO_DEBUG_MARKS, TweakGroup.PROCESSOR, true, listOf(
+            SettingTarget(y("pointer_location"), "0"), SettingTarget(y("show_touches"), "0"), SettingTarget(g("enable_gpu_debug_layers"), "0"),
+        )),
+        Tweak(TweakId.NO_SPEED_LIMIT, TweakGroup.PROCESSOR, true, listOf(SettingTarget(g("ingress_rate_limit_bytes_per_second"), "-1"))),
+        Tweak(TweakId.NO_IDLE_DATA, TweakGroup.POWER, true, listOf(SettingTarget(g("mobile_data_always_on"), "0"))),
+        Tweak(TweakId.ADAPTIVE_BATTERY, TweakGroup.POWER, true, listOf(SettingTarget(g("adaptive_battery_management_enabled"), "1"))),
+        Tweak(TweakId.NO_STAY_AWAKE, TweakGroup.POWER, true, listOf(SettingTarget(g("stay_on_while_plugged_in"), "0"))),
+        Tweak(TweakId.NO_ALWAYS_ON, TweakGroup.POWER, false, listOf(SettingTarget(s("doze_always_on"), "0", requireExisting = true))),
+        Tweak(TweakId.NO_TAP_TO_WAKE, TweakGroup.POWER, false, listOf(
+            SettingTarget(s("double_tap_to_wake"), "0", requireExisting = true), SettingTarget(s("wake_gesture_enabled"), "0", requireExisting = true),
+        )),
+        Tweak(TweakId.TETHER_OFFLOAD, TweakGroup.POWER, false, listOf(SettingTarget(g("tether_offload_disabled"), "0"))),
     )
 
     fun targetsFor(tweak: Tweak, current: Map<SettingKey, String?>): List<SettingTarget> =
@@ -61,6 +83,11 @@ object Tweaks {
         }
     }
 
+    /** Recomendadas que faltan. Quien ha elegido a propósito otra velocidad de animación no tiene nada pendiente. */
+    fun pending(states: Map<TweakId, TweakState>, chosen: Map<KnobId, String>): List<Tweak> = all.filter {
+        it.recommended && states[it.id] == TweakState.NOT_APPLIED && !(it.id == TweakId.FAST_ANIMATIONS && KnobId.ANIMATION_SPEED in chosen)
+    }
+
     /** Lo que falta por cambiar: lo que ya está bien no se toca ni se guarda para deshacerlo. */
     fun pendingTargets(tweak: Tweak, current: Map<SettingKey, String?>): List<SettingTarget> =
         targetsFor(tweak, current).filterNot { matches(it, current[it.key]) }
@@ -72,15 +99,19 @@ object Tweaks {
         return sameValue(effective, target.value)
     }
 
-    /** Android guarda "0.5" o "0.50" según la versión: los números se comparan como números. */
+    /** Android guarda "0.5" o "0.50" según la versión, y la pantalla reescribe 120 como 120,00001: es el mismo valor. «Infinity» también vale. */
     fun sameValue(a: String?, b: String?): Boolean {
         val x = a?.toFloatOrNull()
         val y = b?.toFloatOrNull()
-        return if (x != null && y != null) x == y else a == b
+        return if (x != null && y != null) x == y || abs(x - y) < 0.001f else a == b
     }
 
     /** Valor que aplica Android cuando la clave no existe (AOSP), solo donde es inequívoco. */
-    private val DEFAULTS = mapOf("app_standby_enabled" to "1", "disable_window_blurs" to "0")
+    private val DEFAULTS = mapOf(
+        "app_standby_enabled" to "1", "disable_window_blurs" to "0", "force_enable_pss_profiling" to "0", "always_finish_activities" to "0",
+        "pointer_location" to "0", "show_touches" to "0", "enable_gpu_debug_layers" to "0", "ingress_rate_limit_bytes_per_second" to "-1",
+        "mobile_data_always_on" to "1", "adaptive_battery_management_enabled" to "1", "stay_on_while_plugged_in" to "0", "tether_offload_disabled" to "0",
+    )
 }
 
 /**
@@ -96,6 +127,12 @@ object SettingsAllowList {
     /** AOSP guarda tasas como "120.00001" o "Infinity" (sin límite): hay que poder devolverlas tal cual. */
     private val RATE = Regex("^(\\d{1,3}(\\.\\d{1,8})?|Infinity)$")
 
+    /** El límite de descarga va en bytes por segundo, y -1 es sin límite. */
+    private val LONG_NUMBER = Regex("^-?\\d{1,10}$")
+
+    /** Mínimo de la pantalla: por debajo no baja, aunque la imagen esté quieta. */
+    val minRefreshKey = SettingKey(SettingsTable.SYSTEM, "min_refresh_rate")
+
     /** Tasa de refresco: AOSP usa `system/peak_refresh_rate`; HyperOS añade las suyas en `secure`. */
     val refreshKeys = listOf(
         SettingKey(SettingsTable.SYSTEM, "peak_refresh_rate"),
@@ -110,10 +147,15 @@ object SettingsAllowList {
                 t.key.name == "cached_apps_freezer" -> FREEZER
                 t.key.name == "private_dns_mode" -> DNS_MODE
                 t.key.name == "private_dns_specifier" -> HOST
+                t.key.name == "ingress_rate_limit_bytes_per_second" -> LONG_NUMBER
                 else -> FLAG
             })
         }
-        refreshKeys.forEach { put(it, RATE) }
+        (refreshKeys + minRefreshKey).forEach { put(it, RATE) }
+        put(SettingKey(SettingsTable.SYSTEM, "miui_home_animation_rate"), FLAG)
+        // Con mínimo: a cero, cada toque sería una pulsación larga y la pantalla se apagaría nada más encenderla.
+        put(SettingKey(SettingsTable.SECURE, "long_press_timeout"), Regex("^[1-9]\\d{2,4}$"))
+        put(SettingKey(SettingsTable.SYSTEM, "screen_off_timeout"), Regex("^[1-9]\\d{3,9}$"))
     }
 
     /** Quién rellena contraseñas, paga o hace de asistente. Android no deja leer algunas a una app; escribirlas, nunca. */

@@ -74,6 +74,7 @@ fun GamesScreen(container: AppContainer, onBack: () -> Unit) {
                 ResultLine(result)
             }
         }
+        item("cap") { GameCapCard(container) }
         if (state.failed) { item("failed") { Failed(stringResource(R.string.games_unreadable), vm::refresh) }; return@GlassList }
         val games = state.games ?: run { item("loading") { Loading(stringResource(R.string.games_loading)) }; return@GlassList }
         if (games.isEmpty()) item("empty") { Hint(stringResource(R.string.games_none), Modifier.padding(8.dp)) }

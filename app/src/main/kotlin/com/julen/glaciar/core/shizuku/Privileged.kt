@@ -3,6 +3,7 @@ package com.julen.glaciar.core.shizuku
 import android.os.Binder
 import android.os.Bundle
 import android.os.Process
+import com.julen.glaciar.domain.DisplayOverride
 import com.julen.glaciar.domain.SettingKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -52,6 +53,12 @@ class Privileged(private val shizuku: ShizukuManager) {
 
     /** Sesión del modo frío que el proceso privilegiado devolvió al morir la app. Null = no se ha podido preguntar. */
     suspend fun givenBack(): Long? = (shizuku.withService { it.givenBack() } as? PrivilegedResult.Success)?.value
+
+    suspend fun setDisplay(wanted: DisplayOverride, trial: Boolean): OpResult =
+        shizuku.withService { it.setDisplay(wanted.size?.width ?: 0, wanted.size?.height ?: 0, wanted.dpi ?: 0, trial) }.toOp()
+
+    /** Null = no se ha podido preguntar. */
+    suspend fun endTrial(keep: Boolean): Boolean? = (shizuku.withService { it.endTrial(keep) } as? PrivilegedResult.Success)?.value
 
     private val SettingKey.id get() = "${table.id}/$name"
 

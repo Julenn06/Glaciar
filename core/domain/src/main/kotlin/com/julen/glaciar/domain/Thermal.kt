@@ -80,6 +80,9 @@ object CoolingPolicy {
     /** Frecuencia de pantalla que pone el modo frío. */
     const val SLOW_RATE = "60"
 
+    /** Con un mínimo fijado por encima, Android no bajaría a 60 aunque se le pida. Si no lo hay, no se toca: subirlo gastaría más. */
+    fun holdsFast(minRate: String?): Boolean = (minRate?.toFloatOrNull() ?: 0f) > SLOW_RATE.toFloat() + 1
+
     /**
      * Objetivo realista: 4 °C menos, sin pedir por debajo de 32 °C (lo limita el ambiente). Null si ya está fresco: no
      * hay nada que alcanzar y el modo dura lo que se le pida.

@@ -243,7 +243,7 @@ private fun Tabs(container: AppContainer, tab: Int, onTab: (Int) -> Unit, openSe
                 TAB_CLEAN -> CleanScreen(container)
                 TAB_APPS -> AppsScreen(container)
                 TAB_COOL -> CoolScreen(container)
-                else -> TuneScreen(container)
+                else -> TuneScreen(container, openTool)
             }
         }
     }

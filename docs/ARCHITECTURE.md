@@ -8,6 +8,10 @@
 - **Ajustes reversibles**: `ReversibleSettings` (dominio, con pruebas) guarda el valor original *antes* de escribir, no
   toca nada que luego no pudiera devolver, vuelve atrás si falla a medias y restaura en orden inverso. `SettingsWriter`
   lo conecta con Shizuku y Room. Lo comparten Mejoras y el modo frío.
+- **Ajustes ocultos**: `Knobs` y `Profiles` (dominio, con pruebas) dicen qué opciones hay y qué cambiaría cada modo.
+  `TweaksRepository.snapshot` lo lee todo de una vez; `Drift` detecta lo que otro ha cambiado después.
+- **Pantalla**: `DisplayRules` (dominio) calcula tamaños seguros; `DisplayRepository` apunta lo de antes, prueba y confirma.
+- **Pantallas escondidas**: `ScreensRepository` guarda varias puertas por pantalla y enseña solo las que existen.
 - **Modo frío**: servicio en primer plano. Antes del primer cambio, el proceso privilegiado queda encargado de devolverlo
   todo si muere la app (`guard`/`giveBack`). Detrás hay una alarma y `CoolingRestoreWorker`, y se comprueba otra vez al
   abrir la app y al actualizarla. Si ninguna medida se aplica, no hay sesión.

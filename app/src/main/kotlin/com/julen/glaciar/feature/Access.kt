@@ -44,10 +44,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Abre una pantalla del sistema; alguna ROM puede no tenerla y eso no debe cerrar la app. */
-fun Context.open(intent: Intent) {
-    try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { } catch (_: SecurityException) { }
-}
+/** Abre una pantalla del sistema; alguna ROM puede no tenerla y eso no debe cerrar la app. @return si se ha podido. */
+fun Context.tryOpen(intent: Intent): Boolean =
+    try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: ActivityNotFoundException) { false } catch (_: SecurityException) { false }
+
+fun Context.open(intent: Intent) { tryOpen(intent) }
 
 fun Context.openAppInfo(packageName: String) = open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
@@ -80,9 +81,9 @@ internal fun ViewModel.read(onFail: () -> Unit, block: suspend () -> Unit): Job 
 
 /** Repite la medición cada vez que se vuelve a la pantalla: lo que se ve nunca es de una visita anterior. */
 @Composable
-fun WhenVisible(access: Access, refresh: () -> Unit) {
+fun WhenVisible(access: Access, key: Any? = null, refresh: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(access, lifecycle) {
+    LaunchedEffect(access, key, lifecycle) {
         if (access == Access.READY) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { refresh() }
     }
 }

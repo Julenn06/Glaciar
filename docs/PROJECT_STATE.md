@@ -1,12 +1,12 @@
 # Estado del proyecto
 
-**Fase:** versión pública 0.8.0. Funciona de principio a fin en emulador. En el Xiaomi 17 Ultra está comprobada la
+**Fase:** versión pública 0.9.0. Funciona de principio a fin en emulador. En el Xiaomi 17 Ultra está comprobada la
 lectura de datos de la 0.5.0, no los cambios que hace la app.
 
 ## Verificado (emulador Android 17, Shizuku 13.6.0, versión firmada con R8)
-- 107 pruebas de dominio sin fallos y lint sin avisos.
-- 0.6.0, 0.7.0 y 0.8.0 revisadas por un agente independiente: 15, 18 y 23 hallazgos. Corregidos todos menos uno,
-  aceptado: si Android no guarda el silencio como decisión del usuario, la app queda silenciada igual y puede volver a pedirlo.
+- 136 pruebas de dominio sin fallos y lint sin avisos.
+- 0.6.0, 0.7.0, 0.8.0 y 0.9.0 revisadas por un agente independiente: 15, 18, 23 y 18 hallazgos (los de la 0.9.0, en dos
+  vueltas; los cambios de la segunda no se han vuelto a revisar, pero tienen prueba). Corregidos todos menos uno, aceptado: si Android no guarda el silencio como decisión del usuario, la app queda silenciada igual y puede volver a pedirlo.
 - Puesta a punto, cachés, memoria, archivos y duplicados: contrastados con `pm`, `appops`, `settings` y `ls`.
 - Actualizador: de la 0.1.0 publicada a la 0.1.1 desde la propia app, también tras descartar el aviso de Android.
 - Modo frío: 60 Hz y ahorro de batería, y restauración exacta (incluso `120.00001`) al apagarlo, al reabrir la app y con
@@ -28,6 +28,13 @@ lectura de datos de la 0.5.0, no los cambios que hace la app.
 - Notificaciones: recuento contrastado con `dumpsys usagestats`; silenciar Firefox retira su aviso y su permiso.
 - Cargadores: medida completa, desenchufado a mitad, guardar y borrar, con la carga simulada del emulador.
 - Velocidad de apertura: Firefox, de 1,86 s a 0,93 s tras optimizarlo (medianas de 3 aperturas desde cero).
+- Ajustes ocultos: los tres modos, cada cambio contrastado con `settings get`, y «Devolver todo» con los valores exactos de
+  antes. Con «Máxima fluidez» la pantalla pasa de 60 a 120 Hz reales. Cambios hechos desde fuera: avisa, repone y, al deshacer,
+  vuelve al valor de la persona. Lo mismo con Shizuku caído en medio.
+- Tamaño y resolución: vuelve sola a los 20 s; también con la app muerta, con el proceso privilegiado muerto y tras reiniciar a
+  mitad de la prueba (14 s después de arrancar Shizuku, sin abrir Glaciar).
+- Modo frío con el mínimo de pantalla en 120: baja a 60 y vuelve en los cuatro casos (normal, app, Shizuku y ambos muertos).
+- Actualización de la 0.8.0 publicada a la 0.9.0 firmada: la base de datos migra y se deshace lo aplicado con la 0.8.0.
 - Prueba de esfuerzo completa, cortada, con batería a 45,5 °C y con calor grave simulados. Al salir no quedan hilos.
 
 ## Verificado en el Xiaomi 17 Ultra (informe de Compatibilidad de la 0.5.0, Android 17, OS4.0.4.0)
@@ -41,6 +48,8 @@ lectura de datos de la 0.5.0, no los cambios que hace la app.
 ## Sin verificar
 - En el Xiaomi: que el modo frío baje de verdad a 60 Hz y restaure 120, la fluidez a 120 Hz, que quitar el
   autoarranque surta efecto, que los juegos respeten su perfil y la prueba de esfuerzo con calor real.
+- Lo nuevo de la 0.9.0 en el Xiaomi: qué pantallas de HyperOS existen y si abren en su sitio, animaciones del inicio, mínimo de
+  pantalla a 120, tope de los juegos y si el lector de huella sigue en su lugar al cambiar la resolución.
 - Vídeos: 1080p y 4K en HEVC, y HDR. El codificador del emulador solo admite 512×512 en HEVC; la reducción se probó
   con H.264 en una compilación de prueba.
 - Cargadores con carga real, y si HyperOS usa la cadena «OEM_DENY_3» para algo suyo.
@@ -53,6 +62,7 @@ lectura de datos de la 0.5.0, no los cambios que hace la app.
 - VPN permanente, pago por contacto y gestor de contraseñas como papeles activos (autorrelleno sí está probado).
 
 ## Decisiones
+- No se ofrecen «Forzar GPU», «MSAA 4x», «Límite de procesos» ni «No mantener actividades»: no ayudan o empeoran, y se dice.
 - Nada se preselecciona para borrar salvo instaladores de apps que ya están instaladas.
 - El automático solo vacía cachés por encima de 1 GB: hacerlo a diario es contraproducente.
 - Accesibilidad, notificaciones y administración no protegen a una app de que se le quiten permisos.

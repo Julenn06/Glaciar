@@ -1,5 +1,6 @@
 package com.julen.glaciar.core.shizuku
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Process
@@ -9,8 +10,14 @@ import com.julen.glaciar.domain.AccessTimes
 import com.julen.glaciar.domain.AutostartParser
 import com.julen.glaciar.domain.BatteryStatsParser
 import com.julen.glaciar.domain.CoolingPolicy
+import com.julen.glaciar.domain.DebugMarks
 import com.julen.glaciar.domain.DexoptParser
+import com.julen.glaciar.domain.DisplayNow
+import com.julen.glaciar.domain.DisplayOverride
+import com.julen.glaciar.domain.DisplayRules
+import com.julen.glaciar.domain.DisplaySize
 import com.julen.glaciar.domain.FirewallParser
+import com.julen.glaciar.domain.GameCap
 import com.julen.glaciar.domain.GameProfile
 import com.julen.glaciar.domain.PackageNames
 import com.julen.glaciar.domain.ProtectedPackages
@@ -91,6 +98,11 @@ object Op {
     /** Devuelve Glaciar a la pantalla tras haber abierto otra app para medirla. */
     const val COME_BACK = 105
 
+    /** Tope de 60 fps que Android pone a los juegos que no piden más. Vuelve al reiniciar. */
+    const val GAME_CAP_OFF = 106
+    const val GAME_CAP_ON = 107
+    const val CLEAR_DEBUG = 108
+
     const val READ_THERMAL = 200
     const val READ_CPU = 201
     const val READ_PROCESS_MEMORY = 202
@@ -101,6 +113,9 @@ object Op {
     const val READ_LEFTOVERS = 207
     const val READ_DATA_RESTRICTED = 208
     const val READ_FIREWALL = 209
+    const val READ_DISPLAY = 210
+    const val READ_GAME_CAP = 211
+    const val READ_DEBUG = 212
 
     /** Estos dos se suman a la posición del permiso en [Sensitive]: la lista es cerrada, nunca viaja un nombre. */
     const val READ_ACCESS = 300
@@ -129,7 +144,9 @@ class PrivilegedService : IPrivilegedService.Stub() {
     /** Shizuku lo llama también, en el acto, cuando muere la app: es el momento de devolver lo que dejó cambiado. */
     override fun destroy() {
         var tries = 0
-        // Una lectura puede fallar justo ahora: nadie más va a volver a intentarlo.
+        // Una orden puede fallar justo ahora: nadie más va a volver a intentarlo.
+        while (isTrying() && !runCatching { endTrial(keep = false) }.getOrDefault(false) && ++tries < GIVE_BACK_TRIES) Thread.sleep(SETTLE_MS)
+        tries = 0
         while (isGuarding() && !runCatching { giveBack() }.getOrDefault(false) && ++tries < GIVE_BACK_TRIES) Thread.sleep(SETTLE_MS)
         exitProcess(0)
     }
@@ -139,7 +156,7 @@ class PrivilegedService : IPrivilegedService.Stub() {
     @Synchronized
     override fun guard(rates: Bundle?, saver: Boolean, session: Long, owner: IBinder?) {
         guarded = rates?.let { bundle ->
-            val keys = bundle.keySet().mapNotNull(::parseKey).filter { it in SettingsAllowList.refreshKeys }
+            val keys = bundle.keySet().mapNotNull(::parseKey).filter { it in SettingsAllowList.refreshKeys || it == SettingsAllowList.minRefreshKey }
             Guarded(keys.associateWith { bundle.getString("${it.table.id}/${it.name}") }.filter { (key, value) -> SettingsAllowList.canWrite(key, value) }, saver, session)
         }
         watch(owner.takeIf { guarded != null })
@@ -176,6 +193,50 @@ class PrivilegedService : IPrivilegedService.Stub() {
     }
 
     override fun givenBack(): Long = runCatching { File(GIVEN_BACK).readText().trim().toLong() }.getOrDefault(0)
+
+    /** Lo que había antes de la prueba de pantalla en marcha. */
+    private var beforeTrial: DisplayOverride? = null
+    private var trials = 0
+
+    @Synchronized private fun isTrying() = beforeTrial != null
+
+    @Synchronized
+    override fun setDisplay(width: Int, height: Int, dpi: Int, trial: Boolean): Bundle {
+        val now = displayNow() ?: return rejected("no se pudo leer la pantalla")
+        val wanted = DisplayOverride(DisplaySize(width, height).takeIf { width > 0 && height > 0 }, dpi.takeIf { it > 0 })
+        if (!DisplayRules.isSafe(now, wanted.size ?: now.physical, wanted.dpi ?: now.physicalDpi)) return rejected("tamaño no permitido")
+        // Encadenar pruebas no puede hacer pasar una sin confirmar por lo que había antes.
+        val before = beforeTrial ?: now.override
+        beforeTrial = before
+        val done = writeDisplay(wanted)
+        val id = ++trials
+        if (if (done) !trial else writeDisplay(before)) beforeTrial = null
+        // Aquí y no en la app: con la pantalla mal puesta, la app podría no llegar a dibujar el botón de volver. También
+        // si no se ha podido poner ni volver: algo ha quedado a medias.
+        else thread(name = "prueba") {
+            Thread.sleep(if (done) DisplayRules.TRIAL_SECONDS * 1_000L else SETTLE_MS)
+            repeat(GIVE_BACK_TRIES) { if (synchronized(this) { trials != id || endTrial(keep = false) }) return@thread; Thread.sleep(SETTLE_MS) }
+        }
+        return if (done) result(0, "") else rejected("Android no lo ha aceptado")
+    }
+
+    @Synchronized
+    override fun endTrial(keep: Boolean): Boolean {
+        val before = beforeTrial ?: return false
+        if (!keep && !writeDisplay(before)) return false
+        beforeTrial = null
+        trials++
+        return true
+    }
+
+    private fun displayNow(): DisplayNow? = read(Op.READ_DISPLAY)?.let { DisplayRules.parse(it, it) }
+
+    /** Escribe y comprueba leyendo de nuevo. */
+    private fun writeDisplay(wanted: DisplayOverride): Boolean {
+        run(listOf(WM, "size", wanted.size?.let { "${it.width}x${it.height}" } ?: "reset"))
+        run(listOf(WM, "density", wanted.dpi?.toString() ?: "reset"))
+        return displayNow()?.override == wanted
+    }
 
     override fun packageOperation(operation: Int, packageName: String?, userId: Int): Bundle {
         if (!PackageNames.isValid(packageName) || userId !in 0..MAX_USER) return rejected("paquete o usuario no válido")
@@ -296,10 +357,28 @@ class PrivilegedService : IPrivilegedService.Stub() {
         Op.COME_BACK -> run(listOf(AM, "start-activity", "--user", "current") + LAUNCHER + listOf("-n", "${BuildConfig.APPLICATION_ID}/$SELF.MainActivity"))
         Op.FIREWALL_ON -> run(listOf(CMD, "connectivity", "set-chain3-enabled", "true"))
         Op.FIREWALL_OFF -> run(listOf(CMD, "connectivity", "set-chain3-enabled", "false"))
+        // El interruptor que Android esconde en desarrollador: no hay orden de consola que lo haga.
+        Op.GAME_CAP_OFF -> switch("game", "android.app.IGameManagerService", "toggleGameDefaultFrameRate", false)
+        Op.CLEAR_DEBUG -> { read(Op.READ_DEBUG)?.let(DebugMarks::active)?.forEach { run(listOf(SETPROP, it, "false")) }; result(0, "") }
+        Op.GAME_CAP_ON -> switch("game", "android.app.IGameManagerService", "toggleGameDefaultFrameRate", true)
         else -> rejected("operación desconocida")
     }
 
+    /** Interruptor de un servicio de Android sin orden de consola. Servicio y método son fijos: nunca llegan de fuera. */
+    @SuppressLint("PrivateApi")
+    private fun switch(service: String, type: String, method: String, on: Boolean): Bundle = try {
+        val binder = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, service)
+        val target = Class.forName("$type\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)
+        Class.forName(type).getMethod(method, Boolean::class.javaPrimitiveType).invoke(target, on)
+        result(0, "")
+    } catch (e: Exception) {
+        rejected("$method: ${e.cause ?: e}")
+    }
+
     override fun read(source: Int): String? = when (source) {
+        Op.READ_DEBUG -> DebugMarks.PROPERTIES.map { name -> "$name=" + (output(listOf(GETPROP, name)) ?: return null).trim() }.joinToString("\n")
+        Op.READ_DISPLAY -> output(listOf(WM, "size"))?.let { size -> output(listOf(WM, "density"))?.let { "$size\n$it" } }
+        Op.READ_GAME_CAP -> output(listOf(GETPROP, GameCap.DISABLED))?.let { off -> output(listOf(GETPROP, GameCap.RATE))?.let { "$off\n$it" } }
         Op.READ_THERMAL -> output(listOf(DUMPSYS, "thermalservice"))
         Op.READ_CPU -> output(listOf(DUMPSYS, "cpuinfo"))
         Op.READ_PROCESS_MEMORY -> processMemory()
@@ -414,8 +493,11 @@ class PrivilegedService : IPrivilegedService.Stub() {
     override fun writeSetting(table: String?, name: String?, value: String?): Bundle {
         val key = parseKey("$table/$name") ?: return rejected("tabla desconocida")
         if (!SettingsAllowList.canWrite(key, value)) return rejected("ajuste no permitido")
-        return if (value == null) run(listOf(SETTINGS, "delete", key.table.id, key.name))
+        val done = if (value == null) run(listOf(SETTINGS, "delete", key.table.id, key.name))
         else run(listOf(SETTINGS, "put", key.table.id, key.name, value))
+        // Android solo lee este al arrancar; así se nota ya. Si no se pudiera, seguiría valiendo desde el próximo reinicio.
+        if (key.name == ALWAYS_FINISH && done.getInt(Op.KEY_EXIT) == 0) switch("activity", "android.app.IActivityManager", "setAlwaysFinish", value == "1")
+        return done
     }
 
     private fun output(argv: List<String>, limit: Int = MAX_OUTPUT, keep: ((String) -> Boolean)? = null): String? =
@@ -479,6 +561,10 @@ class PrivilegedService : IPrivilegedService.Stub() {
         private const val NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
         private const val SETTINGS = "/system/bin/settings"
         private const val DUMPSYS = "/system/bin/dumpsys"
+        private const val WM = "/system/bin/wm"
+        private const val GETPROP = "/system/bin/getprop"
+        private const val SETPROP = "/system/bin/setprop"
+        private const val ALWAYS_FINISH = "always_finish_activities"
         private const val SHARED = "/storage/emulated/0/Android"
         private const val TIMEOUT = 20L
         private const val TRIM_TIMEOUT = 90L

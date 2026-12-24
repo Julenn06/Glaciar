@@ -4,8 +4,6 @@ import com.julen.glaciar.core.shizuku.Privileged
 import com.julen.glaciar.domain.AppInfo
 import com.julen.glaciar.domain.BackgroundPolicy
 import com.julen.glaciar.domain.Tweak
-import com.julen.glaciar.domain.TweakState
-import com.julen.glaciar.domain.Tweaks
 
 /** Lo que la puesta a punto haría ahora mismo, con cifras medidas. Null = no se ha podido mirar, que no es «está bien». */
 data class TuneUpPlan(
@@ -51,12 +49,12 @@ class Optimizer(
         val roles = apps.activeRoles()
         val memory = cleaner.memoryByUid()
         val closable = if (memory == null || !roles.complete) null else BackgroundPolicy.closable(inventory, memory, System.currentTimeMillis(), roles)
-        val states = tweaks.states()
+        val settings = tweaks.snapshot()
         return TuneUpPlan(
             cacheBytes = cleaner.totalCache(),
             closable = closable?.map { it.first },
             closableBytes = closable.orEmpty().distinctBy { it.first.uid }.sumOf { it.second.privateBytes },
-            tweaks = states?.let { now -> Tweaks.all.filter { it.recommended && now[it.id] == TweakState.NOT_APPLIED } },
+            tweaks = settings?.pending,
         )
     }
 

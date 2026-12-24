@@ -1,6 +1,8 @@
 package com.julen.glaciar.core.data
 
 import android.content.Context
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -13,7 +15,7 @@ import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** Qué se hizo. El nombre se guarda en la base de datos: no renombrar. */
-enum class HistoryKind { CACHE, MEMORY, FILES, TWEAKS, COMPILE, COOLING, UNINSTALL, DISABLE, ENABLE, RESTRICT, SKIPPED, DOZE, AUTOSTART, PHOTOS, LEFTOVERS, DATA, PERMISSION, STRESS, GAME, ARCHIVE, BROUGHT_BACK, VIDEOS, CUT, UNCUT, MUTED, UNMUTED, CHARGER }
+enum class HistoryKind { CACHE, MEMORY, FILES, TWEAKS, COMPILE, COOLING, UNINSTALL, DISABLE, ENABLE, RESTRICT, SKIPPED, DOZE, AUTOSTART, PHOTOS, LEFTOVERS, DATA, PERMISSION, STRESS, GAME, ARCHIVE, BROUGHT_BACK, VIDEOS, CUT, UNCUT, MUTED, UNMUTED, CHARGER, DISPLAY }
 
 /** [bytes] y [count] son cantidades medidas después de actuar, nunca estimaciones. */
 @Entity(tableName = "history")
@@ -32,7 +34,11 @@ data class HistoryEntry(
  * orden: al deshacer se recorre al revés (el modo de DNS privado antes que su servidor).
  */
 @Entity(tableName = "saved_setting", primaryKeys = ["scope", "keyTable", "name"])
-data class SavedSetting(val scope: String, val keyTable: String, val name: String, val value: String?, val position: Int)
+data class SavedSetting(
+    val scope: String, val keyTable: String, val name: String, val value: String?, val position: Int,
+    /** Valores que ha puesto Glaciar encima, uno por línea. Ninguno permitido lleva saltos de línea. */
+    @ColumnInfo(defaultValue = "") val written: String = "",
+)
 
 @Dao
 interface GlaciarDao {
@@ -45,7 +51,7 @@ interface GlaciarDao {
     @Query("DELETE FROM history WHERE id = :id") suspend fun deleteHistory(id: Long)
     @Query("DELETE FROM history WHERE kind != 'CHARGER'") suspend fun clearHistory()
 
-    /** REPLACE: solo se guarda un valor distinto del que escribe Glaciar, así que el último es siempre del usuario. */
+    /** REPLACE: quien guarda ya ha comprobado si el valor de ahora es de Glaciar, y entonces conserva el original. */
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveOriginal(setting: SavedSetting)
     @Query("SELECT * FROM saved_setting WHERE scope = :scope ORDER BY position") suspend fun saved(scope: String): List<SavedSetting>
     @Query("SELECT DISTINCT scope FROM saved_setting") fun savedScopes(): Flow<List<String>>
@@ -53,7 +59,7 @@ interface GlaciarDao {
     @Query("DELETE FROM saved_setting WHERE scope = :scope AND keyTable = :table AND name = :name") suspend fun forget(scope: String, table: String, name: String)
 }
 
-@Database(entities = [HistoryEntry::class, SavedSetting::class], version = 1, exportSchema = true)
+@Database(entities = [HistoryEntry::class, SavedSetting::class], version = 2, exportSchema = true, autoMigrations = [AutoMigration(from = 1, to = 2)])
 abstract class GlaciarDatabase : RoomDatabase() {
     abstract fun dao(): GlaciarDao
 

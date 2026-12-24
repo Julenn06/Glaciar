@@ -211,6 +211,7 @@ private fun entryText(e: HistoryEntry): String {
         HistoryKind.DOZE -> stringResource(R.string.doze_off_done, label)
         HistoryKind.AUTOSTART -> stringResource(R.string.autostart_off_done, label)
         HistoryKind.SKIPPED -> stringResource(if (e.count > 0) R.string.history_skipped_unread else R.string.history_skipped)
+        HistoryKind.DISPLAY -> stringResource(R.string.display_done)
         HistoryKind.CHARGER, null -> label
     }
 }

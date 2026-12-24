@@ -21,7 +21,10 @@ normal y resplandor alpino si se calienta.
 | Frío | Sensores en vivo y modo frío | 60 Hz, ahorro de batería y cierre de lo que gasta CPU; lo restaura todo al terminar |
 | Mejoras | Ajustes recomendados | Los aplica, los comprueba y se pueden deshacer uno a uno |
 | | Acelerar la apertura de apps | Compila las apps que usas según su perfil (`speed-profile`) |
-| Herramientas | Batería | Salud estimada, ciclos, vatios en directo, consumo por app y cuánto descansa el móvil |
+| Herramientas | Ajustes ocultos | Opciones de desarrollador y de HyperOS explicadas, una a una o con tres modos de uso. Enseña la lista antes y todo se puede deshacer |
+| | Pantallas escondidas | Accesos a pantallas de Android y HyperOS a las que cuesta llegar. Solo salen las que existen en tu móvil |
+| | Tamaño y resolución | Menos píxeles para la gráfica o más cosas en pantalla. Se prueba 20 segundos y vuelve sola si no la confirmas |
+| | Batería | Salud estimada, ciclos, vatios en directo, consumo por app y cuánto descansa el móvil |
 | | Mapa de archivos | Qué ocupa el espacio por tipo y carpeta a carpeta, con buscador |
 | | Fotos repetidas | Tomas casi iguales y capturas viejas, a la papelera y recuperables durante 30 días |
 | | Repaso de fotos | Mes a mes, foto a foto: derecha se queda, izquierda sobra. Se confirma al final y se puede seguir otro día |
@@ -35,7 +38,7 @@ normal y resplandor alpino si se calienta.
 | | Datos y DNS | Datos gastados por app, límite en segundo plano y prueba de velocidad de DNS |
 | | Velocidad de apertura | Abre una app desde cero varias veces, la optimiza y dice si tarda menos |
 | | Prueba de esfuerzo | Todos los núcleos al máximo 3 minutos: cuánto rendimiento conserva al calentarse |
-| | Juegos | Resolución y fotogramas de cada juego con el gestor de juegos de Android |
+| | Juegos | Resolución y fotogramas de cada juego con el gestor de juegos de Android, y quitar su tope de 60 fotogramas |
 | | Segundo plano | Apps que se saltan el ahorro de batería, autoarranque de HyperOS y apps limitadas |
 | Ajustes | Compatibilidad | Comprueba qué funciona de verdad en tu móvil y permite copiar un informe sin datos personales |
 | | Buscar actualizaciones | Consulta las releases de este repositorio, verifica el hash y la firma, e instala |
@@ -48,7 +51,8 @@ normal y resplandor alpino si se calienta.
 - **Las apps de fábrica no se pueden quitar del todo en Android 17** sin root. Glaciar las desactiva: dejan de gastar y de
   verse, y se reactivan cuando quieras.
 - Android no permite que otra app vacíe la caché de *una* app concreta. Glaciar abre su ficha para que lo hagas tú.
-
+- **Hay opciones que Glaciar solo puede abrir, no cambiar.** Android no deja tocarlas desde fuera: para esas está «Pantallas
+  escondidas», que te lleva al sitio exacto.
 - **Cortar internet a una app dura hasta que se reinicia el móvil.** Glaciar lo repone cuando Shizuku vuelve a estar en marcha
   y, mientras tanto, avisa.
 

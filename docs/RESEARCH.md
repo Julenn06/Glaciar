@@ -47,3 +47,15 @@
 - `UsageEvents` tipo 12 (`NOTIFICATION_INTERRUPTION`, sin publicar en el SDK) llega a cualquier app con acceso a datos de uso.
 - `am start-activity -S -W` a veces responde `LaunchState: WARM`: esa lectura no vale como apertura desde cero.
 - `reboot` desde adb pierde el registro de uso reciente: tras él, apps usadas salen como «sin uso registrado».
+
+## Ajustes ocultos y pantalla (0.9.0, verificado en Android 17)
+- `device_config put` desde shell tiene lista de permitidos: los tiempos de Doze ya no se pueden cambiar así. El «doze rápido»
+  tampoco tuvo efecto medible. Por eso no se ofrecen.
+- `setprop` desde shell solo funciona con `debug.*` y se pierde al reiniciar. El tope de 60 fotogramas de los juegos es
+  `debug.graphics.game_default_frame_rate.disabled`, pero hay que cambiarlo por `IGameManagerService.toggleGameDefaultFrameRate`.
+- «No guardar actividades» no se apaga del todo escribiendo la clave: hace falta `IActivityManager.setAlwaysFinish`.
+- `min_refresh_rate` manda sobre `peak_refresh_rate`: con el mínimo en 120, bajar solo el máximo deja la pantalla a 120.
+- `wm size` y `wm density` sobreviven al reinicio. El proceso que vigila la prueba, no.
+- `Settings$RunningServicesActivity` lleva en Android 17 a la lista de todas las apps. Los servicios en ejecución solo se
+  alcanzan desde Opciones de desarrollador (fila `running_apps`).
+- El emulador con `-vsync-rate 120` ofrece un modo de 120 Hz y permite probar las frecuencias.

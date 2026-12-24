@@ -70,3 +70,15 @@
   imprescindibles (teléfono, mensajes, teclado, inicio) se ven pero no se silencian desde aquí. Lo que silencia Glaciar queda anotado para que siempre se pueda deshacer.
 - **Medir la apertura** cierra la app, así que antes se pide confirmación y se excluyen las protegidas y las que cumplen un
   papel. El proceso privilegiado busca él mismo la pantalla de inicio y comprueba que sea de ese paquete.
+
+## Ajustes ocultos y pantalla (0.9.0)
+- **Lista cerrada:** cada ajuste nuevo está en `SettingsAllowList` con el formato exacto de sus valores. Los tiempos tienen un
+  mínimo: una pulsación larga de 0 ms o una pantalla que se apaga al instante dejarían el móvil inservible.
+- **El original se guarda una vez.** Junto a él se apuntan los valores que pone Glaciar, **antes** de escribirlos. Al pasar de una
+  opción a otra, o si la app muere a mitad, un valor de Glaciar nunca pasa por ser el del usuario.
+- **Deshacer se comprueba leyendo.** El original solo se olvida cuando el sistema confirma que ha vuelto.
+- **Resolución y tamaño:** toda prueba se deshace sola a los 20 segundos. La vigila el proceso privilegiado; si muere él, lo hace
+  la app; si se reinicia el móvil, se devuelve al volver Shizuku. El proceso privilegiado rechaza tamaños con los que no se
+  podría usar el móvil. Si la resolución la ha puesto otra app, no se toca.
+- **Ayudas de desarrollador:** solo se apagan siete propiedades `debug.*` de una lista fija.
+- **Pantallas escondidas:** se abren con un `Intent` normal, sin privilegios, y solo si son públicas. Abrirlas no cambia nada.

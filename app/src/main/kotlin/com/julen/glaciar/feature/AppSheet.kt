@@ -41,7 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AppAction { UNINSTALL, ARCHIVE, DISABLE, ENABLE, STOP, COMPILE, EXPORT, RESTRICT, ALLOW, DOZE_OFF, DOZE_ON, AUTOSTART_OFF, AUTOSTART_ON, DATA_OFF, DATA_ON }
+enum class AppAction { UNINSTALL, ARCHIVE, DISABLE, ENABLE, STOP, COMPILE, EXPORT, RESTRICT, ALLOW, DOZE_OFF, DOZE_ON, AUTOSTART_OFF, AUTOSTART_ON, DATA_OFF, DATA_ON, NET_OFF, NET_ON, MUTE, UNMUTE }
 
 /** Acción terminada, con lo que el sistema ha confirmado. */
 data class AppOutcome(val label: String, val action: AppAction, val result: OpResult)
@@ -108,6 +108,10 @@ internal suspend fun AppContainer.perform(app: AppInfo, action: AppAction): OpRe
     AppAction.AUTOSTART_ON -> background.setAutostart(app.packageName, app.label, true)
     AppAction.DATA_OFF -> network.setRestricted(app, true)
     AppAction.DATA_ON -> network.setRestricted(app, false)
+    AppAction.NET_OFF -> firewall.setCut(app, true)
+    AppAction.NET_ON -> firewall.setCut(app, false)
+    AppAction.MUTE -> notices.setAllowed(app, false)
+    AppAction.UNMUTE -> notices.setAllowed(app, true)
 }
 
 @Composable
@@ -134,6 +138,10 @@ fun outcomeText(outcome: AppOutcome?): String? {
             AppAction.AUTOSTART_ON -> R.string.autostart_on_done
             AppAction.DATA_OFF -> R.string.data_off_done
             AppAction.DATA_ON -> R.string.data_on_done
+            AppAction.NET_OFF -> R.string.net_off_done
+            AppAction.NET_ON -> R.string.net_on_done
+            AppAction.MUTE -> R.string.mute_done
+            AppAction.UNMUTE -> R.string.unmute_done
         }, label,
     )
 }
@@ -147,6 +155,9 @@ private fun AppSheet(app: AppInfo, container: AppContainer, onAction: (AppAction
     var restricted by remember { mutableStateOf(app.backgroundRestricted) }
     var shared by remember { mutableStateOf<Map<String, String>?>(null) }
     var noData by remember { mutableStateOf<Boolean?>(null) }
+    /** Null = la app no usa internet, o este móvil no deja cortarlo. */
+    var cut by remember { mutableStateOf<Boolean?>(null) }
+    var loud by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
     LaunchedEffect(version) {
@@ -155,6 +166,8 @@ private fun AppSheet(app: AppInfo, container: AppContainer, onAction: (AppAction
         access = container.background.load()
         shared = withContext(Dispatchers.IO) { container.apps.sharing(app) }
         noData = container.network.restricted()?.contains(app.uid)
+        cut = if (app.packageName in container.firewall.online()) container.firewall.now()?.blocks(app.uid) else null
+        loud = container.notices.allowed(app.packageName)
         restricted = container.apps.isBackgroundRestricted(app.packageName)
         busy = false
     }
@@ -190,12 +203,19 @@ private fun AppSheet(app: AppInfo, container: AppContainer, onAction: (AppAction
             a.autostart?.let { list -> Toggle(stringResource(R.string.toggle_autostart), stringResource(R.string.toggle_autostart_text), app.packageName in list, !busy) { on -> toggle(if (on) AppAction.AUTOSTART_ON else AppAction.AUTOSTART_OFF) } }
         }
     }
-    val off = noData
     val others = shared.orEmpty()
+    val sharedText = if (others.isEmpty()) "" else "\n" + stringResource(R.string.shared_uid, others.values.joinToString(", "))
+    loud?.let { on ->
+        val essential = (shared?.keys.orEmpty() + app.packageName).any { it in roles?.essential.orEmpty() || ProtectedPackages.isProtected(it) }
+        if (app.isEnabled && (!on || roles?.complete == true && shared != null && !essential)) Toggle(stringResource(R.string.toggle_notices), stringResource(R.string.toggle_notices_text) + sharedText, on, !busy) { toggle(if (it) AppAction.UNMUTE else AppAction.MUTE) }
+    }
+    val off = noData
     // El límite de datos va por identidad: si la comparte con una app que hace falta, no se ofrece.
     val dataFree = free && shared != null && others.keys.none { it in roles?.packages.orEmpty() || ProtectedPackages.isProtected(it) }
-    val dataText = stringResource(R.string.toggle_data_text) + if (others.isEmpty()) "" else "\n" + stringResource(R.string.shared_uid, others.values.joinToString(", "))
-    if (off != null && app.isEnabled && (dataFree || off)) Toggle(stringResource(R.string.toggle_data), dataText, !off, !busy) { on -> toggle(if (on) AppAction.DATA_ON else AppAction.DATA_OFF) }
+    val dataText = stringResource(R.string.toggle_data_text) + sharedText
+    cut?.let { isCut -> if (isCut || app.isEnabled && dataFree) Toggle(stringResource(R.string.toggle_net), stringResource(R.string.toggle_net_text) + sharedText, !isCut, !busy) { on -> toggle(if (on) AppAction.NET_ON else AppAction.NET_OFF) } }
+    // Sin internet, el límite de datos no cambia nada.
+    if (off != null && cut != true && app.isEnabled && (dataFree || off)) Toggle(stringResource(R.string.toggle_data), dataText, !off, !busy) { on -> toggle(if (on) AppAction.DATA_ON else AppAction.DATA_OFF) }
     val launch = remember(app.packageName) { context.packageManager.getLaunchIntentForPackage(app.packageName) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (launch != null) SoftButton(stringResource(R.string.action_open), { context.open(launch) })

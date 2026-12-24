@@ -4,11 +4,13 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.Process
 import android.os.RemoteException
+import com.julen.glaciar.BuildConfig
 import com.julen.glaciar.domain.AccessTimes
 import com.julen.glaciar.domain.AutostartParser
 import com.julen.glaciar.domain.BatteryStatsParser
 import com.julen.glaciar.domain.CoolingPolicy
 import com.julen.glaciar.domain.DexoptParser
+import com.julen.glaciar.domain.FirewallParser
 import com.julen.glaciar.domain.GameProfile
 import com.julen.glaciar.domain.PackageNames
 import com.julen.glaciar.domain.ProtectedPackages
@@ -18,6 +20,7 @@ import com.julen.glaciar.domain.Sensitive
 import com.julen.glaciar.domain.SettingKey
 import com.julen.glaciar.domain.SettingsAllowList
 import com.julen.glaciar.domain.SettingsTable
+import com.julen.glaciar.domain.StartupRules
 import com.julen.glaciar.domain.Tweaks
 import com.julen.glaciar.domain.UidPolicyParser
 import java.io.File
@@ -68,9 +71,25 @@ object Op {
     const val UNARCHIVE = 23
     const val INSTALL_EXISTING = 24
 
+    /** Internet de una app: el cortafuegos del núcleo de Android. Hace falta además [FIREWALL_ON]. */
+    const val NET_BLOCK = 25
+    const val NET_ALLOW = 26
+
+    /** Permiso para mandar notificaciones. */
+    const val MUTE = 27
+    const val UNMUTE = 28
+
+    /** Cierra la app y la abre desde cero, midiendo lo que tarda. */
+    const val OPEN_COLD = 29
+
     const val TRIM_CACHES = 100
     const val POWER_SAVE_ON = 101
     const val POWER_SAVE_OFF = 102
+    const val FIREWALL_ON = 103
+    const val FIREWALL_OFF = 104
+
+    /** Devuelve Glaciar a la pantalla tras haber abierto otra app para medirla. */
+    const val COME_BACK = 105
 
     const val READ_THERMAL = 200
     const val READ_CPU = 201
@@ -81,6 +100,7 @@ object Op {
     const val READ_AUTOSTART = 206
     const val READ_LEFTOVERS = 207
     const val READ_DATA_RESTRICTED = 208
+    const val READ_FIREWALL = 209
 
     /** Estos dos se suman a la posición del permiso en [Sensitive]: la lista es cerrada, nunca viaja un nombre. */
     const val READ_ACCESS = 300
@@ -171,7 +191,7 @@ class PrivilegedService : IPrivilegedService.Stub() {
         }
         when (operation) {
             Op.GRANT_USAGE_ACCESS, Op.GRANT_ALL_FILES -> if (!self) return rejected("solo para la propia app")
-            Op.CLOSE_BACKGROUND, Op.FORCE_STOP, Op.DISABLE, Op.UNINSTALL, Op.RESTRICT_BACKGROUND, Op.DOZE_OPTIMIZE, Op.AUTOSTART_OFF, Op.DATA_RESTRICT,
+            Op.CLOSE_BACKGROUND, Op.FORCE_STOP, Op.DISABLE, Op.UNINSTALL, Op.RESTRICT_BACKGROUND, Op.DOZE_OPTIMIZE, Op.AUTOSTART_OFF, Op.DATA_RESTRICT, Op.NET_BLOCK, Op.MUTE, Op.OPEN_COLD,
             Op.DELETE_DATA_LEFTOVER, Op.DELETE_OBB_LEFTOVER, Op.DELETE_MEDIA_LEFTOVER ->
                 if (ProtectedPackages.isProtected(pkg)) return rejected("paquete protegido")
         }
@@ -199,6 +219,14 @@ class PrivilegedService : IPrivilegedService.Stub() {
             Op.GRANT_ALL_FILES -> appOp(user, pkg, "MANAGE_EXTERNAL_STORAGE", "allow")
             Op.DATA_RESTRICT -> dataPolicy("add", user, pkg)
             Op.DATA_ALLOW -> dataPolicy("remove", user, pkg)
+            Op.OPEN_COLD -> openCold(user, pkg)
+            Op.NET_BLOCK -> networking(user, pkg, allowed = false)
+            Op.NET_ALLOW -> networking(user, pkg, allowed = true)
+            Op.MUTE -> mute(user, pkg)
+            Op.UNMUTE -> {
+                run(listOf(PM, "clear-permission-flags", "--user", user, pkg, NOTIFICATIONS, "user-fixed"))
+                run(listOf(PM, "grant", "--user", user, pkg, NOTIFICATIONS))
+            }
             // Las dos respuestas juntas: un perfil guardado solo cuenta si su modo es el activo.
             Op.READ_GAME -> run(listOf(CMD, "game", "list-modes", pkg)).let { modes ->
                 val configs = run(listOf(CMD, "game", "list-configs", pkg))
@@ -218,6 +246,30 @@ class PrivilegedService : IPrivilegedService.Stub() {
         if (sharingUid(user, pkg) == null) return rejected("comparte identidad con una app protegida")
         val results = kind.names.map { run(listOf(PM, "revoke", "--user", user, pkg, it)) }
         return results.firstOrNull { it.getInt(Op.KEY_EXIT) == 0 } ?: results.last()
+    }
+
+    private fun openCold(user: String, pkg: String): Bundle {
+        val found = output(listOf(CMD, "package", "resolve-activity", "--brief", "--user", user) + LAUNCHER + pkg) ?: return rejected("no se pudo leer su pantalla de inicio")
+        val screen = StartupRules.component(found, pkg) ?: return rejected("no tiene pantalla de inicio")
+        return run(listOf(AM, "start-activity", "-S", "-W", "--user", user) + LAUNCHER + listOf("-n", screen))
+    }
+
+    /** La orden de Android no admite elegir usuario: alcanza a la app en todos, también a su copia de «apps duales». */
+    private fun networking(user: String, pkg: String, allowed: Boolean): Bundle {
+        if (user != "0") return rejected("solo para el usuario principal")
+        if (!allowed && sharingUid(user, pkg) == null) return rejected("comparte identidad con una app protegida")
+        return run(listOf(CMD, "connectivity", "set-package-networking-enabled", allowed.toString(), pkg))
+    }
+
+    /**
+     * Lo mismo que hace el interruptor de Android: además de quitarlo, la app no puede volver a pedirlo. Si esto segundo
+     * falla queda silenciada igual; como mucho, le saldrá a la vista el aviso de Android pidiendo permiso.
+     */
+    private fun mute(user: String, pkg: String): Bundle {
+        if (sharingUid(user, pkg) == null) return rejected("comparte identidad con una app protegida")
+        val result = run(listOf(PM, "revoke", "--user", user, pkg, NOTIFICATIONS))
+        if (result.getInt(Op.KEY_EXIT) == 0) run(listOf(PM, "set-permission-flags", "--user", user, pkg, NOTIFICATIONS, "user-set", "user-fixed"))
+        return result
     }
 
     /** Quitar un límite siempre se puede; ponerlo no, si alcanza a una app protegida. */
@@ -241,6 +293,9 @@ class PrivilegedService : IPrivilegedService.Stub() {
         Op.TRIM_CACHES -> run(listOf(PM, "trim-caches", "999999999999"), TRIM_TIMEOUT)
         Op.POWER_SAVE_ON -> run(listOf(CMD, "power", "set-mode", "1"))
         Op.POWER_SAVE_OFF -> run(listOf(CMD, "power", "set-mode", "0"))
+        Op.COME_BACK -> run(listOf(AM, "start-activity", "--user", "current") + LAUNCHER + listOf("-n", "${BuildConfig.APPLICATION_ID}/$SELF.MainActivity"))
+        Op.FIREWALL_ON -> run(listOf(CMD, "connectivity", "set-chain3-enabled", "true"))
+        Op.FIREWALL_OFF -> run(listOf(CMD, "connectivity", "set-chain3-enabled", "false"))
         else -> rejected("operación desconocida")
     }
 
@@ -257,6 +312,7 @@ class PrivilegedService : IPrivilegedService.Stub() {
         // En Android puro la operación no existe: se devuelve el error tal cual para distinguirlo de una lista vacía.
         Op.READ_AUTOSTART -> run(listOf(CMD, "appops", "query-op", AutostartParser.OP, "allow")).getString(Op.KEY_OUT)
         Op.READ_LEFTOVERS -> leftovers()
+        Op.READ_FIREWALL -> output(listOf(DUMPSYS, "connectivity", "trafficcontroller"), keep = FirewallParser::isUseful)
         Op.READ_DATA_RESTRICTED -> output(listOf(CMD, "netpolicy", "list", "restrict-background-blacklist"))
         else -> Sensitive.entries.getOrNull(source - Op.READ_ACCESS)?.let { kind ->
             // Si falla una, falla todo: con lo demás parecería que hace más tiempo que no se usa. Se resume aquí porque
@@ -419,6 +475,8 @@ class PrivilegedService : IPrivilegedService.Stub() {
         private const val AM = "/system/bin/am"
         private const val PM = "/system/bin/pm"
         private const val CMD = "/system/bin/cmd"
+        private val LAUNCHER = listOf("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER")
+        private const val NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
         private const val SETTINGS = "/system/bin/settings"
         private const val DUMPSYS = "/system/bin/dumpsys"
         private const val SHARED = "/storage/emulated/0/Android"

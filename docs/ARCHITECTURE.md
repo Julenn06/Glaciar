@@ -23,4 +23,6 @@
   `VideosRepository` (Media3 Transformer). La copia se crea fuera de la galería, se comprueba y solo entonces se publica.
 - **Repaso de fotos**: `ReviewDeck` (dominio, con pruebas) guarda las decisiones; `Preferences` solo recuerda hasta qué foto
   se vio cada mes.
+- **Cortar internet**: el estado de verdad es el del núcleo; `Preferences` guarda solo lo elegido (`CutRecord`).
+  `FirewallRepository.restore` iguala los dos al conectar Shizuku, al abrir la pantalla y, tras reiniciar, desde `FirewallWorker`.
 - **Prueba de esfuerzo**: un hilo por núcleo dentro de un `Flow`. Dejar de escucharlo los para, sin servicio en segundo plano.

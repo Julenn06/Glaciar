@@ -24,6 +24,9 @@ class BackgroundRepository(private val privileged: Privileged, private val apps:
     private suspend fun autostart(): Set<String>? =
         privileged.read(Op.READ_AUTOSTART)?.let(AutostartParser::packages)
 
+    /** Si [packageName] puede arrancar sola. Null si este móvil no lo gestiona: entonces puede. */
+    suspend fun canAutostart(packageName: String): Boolean? = autostart()?.ifEmpty { null }?.contains(packageName)
+
     /** Cada cambio se da por bueno solo si al volver a leer la lista el sistema lo confirma. */
     suspend fun setExempt(packageName: String, label: String, on: Boolean): OpResult = withContext(NonCancellable) {
         if (!on) apps.blocker(packageName)?.let { return@withContext OpResult(false, it) }

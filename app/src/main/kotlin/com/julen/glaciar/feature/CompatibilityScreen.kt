@@ -70,6 +70,9 @@ private suspend fun inspect(container: AppContainer, context: Context): List<Che
     val usage = if (shizuku != null) container.battery.usage() else null
     val games = shizuku != null && container.games.isSupported()
     val background = if (shizuku != null) container.background.load() else null
+    val firewall = if (shizuku != null) container.firewall.now() else null
+    val usageAccess = container.apps.checkUsageAccess()
+    val notices = if (usageAccess) container.notices.load() else null
     return buildList {
         add(Check(R.string.compat_base, "Shizuku", shizuku?.let { "API ${it.apiVersion}" } ?: context.getString(R.string.shizuku_off), shizuku != null))
         add(Check(R.string.compat_base, context.getString(R.string.compat_cache), cache?.let { Formatter.formatShortFileSize(context, it) } ?: none, cache != null))
@@ -87,6 +90,8 @@ private suspend fun inspect(container: AppContainer, context: Context): List<Che
             add(Check(R.string.tool_background, context.getString(R.string.background_autostart), background.autostart?.let { context.getString(R.string.compat_apps, it.size) } ?: none, background.autostart != null))
         }
         add(Check(R.string.tool_games, context.getString(R.string.compat_games), if (games) context.getString(R.string.compat_yes) else if (shizuku == null) unread else none, games))
+        add(Check(R.string.group_control, context.getString(R.string.tool_firewall), if (firewall != null) context.getString(R.string.compat_readable) else unread, firewall != null))
+        add(Check(R.string.group_control, context.getString(R.string.tool_notices), notices?.let { context.resources.getQuantityString(R.plurals.notices_period, it.days, it.days) } ?: if (usageAccess) none else context.getString(R.string.compat_no_usage), notices != null))
         if (keys != null) SettingsAllowList.refreshKeys.forEach { add(Check(R.string.compat_refresh, it.name, keys[it] ?: none, keys[it] != null)) }
         if (states != null) Tweaks.all.forEach { tweak ->
             val state = states[tweak.id]

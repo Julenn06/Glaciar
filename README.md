@@ -28,8 +28,12 @@ normal y resplandor alpino si se calienta.
 | | Comprimir vídeos | Los pasa a HEVC conservando fecha, lugar y audio. Comprueba cada copia y el original solo se quita si lo pides |
 | | WhatsApp | Vídeos, fotos, audios y estados por antigüedad; nunca mensajes ni copias de seguridad |
 | | Restos de apps | Carpetas de apps ya desinstaladas y carpetas vacías |
+| | Cargadores | Mide un minuto los vatios que entran de verdad en la batería y guarda cada cargador para compararlos |
+| | Notificaciones | Cuántas manda cada app en 7 días y permiso para silenciarlas |
+| | Cortar internet | Deja sin wifi ni datos a las apps que elijas con el cortafuegos de Android, sin VPN |
 | | Privacidad | Qué apps tienen cámara, micrófono, ubicación, SMS… y cuándo los usaron; accesos especiales |
 | | Datos y DNS | Datos gastados por app, límite en segundo plano y prueba de velocidad de DNS |
+| | Velocidad de apertura | Abre una app desde cero varias veces, la optimiza y dice si tarda menos |
 | | Prueba de esfuerzo | Todos los núcleos al máximo 3 minutos: cuánto rendimiento conserva al calentarse |
 | | Juegos | Resolución y fotogramas de cada juego con el gestor de juegos de Android |
 | | Segundo plano | Apps que se saltan el ahorro de batería, autoarranque de HyperOS y apps limitadas |
@@ -44,6 +48,9 @@ normal y resplandor alpino si se calienta.
 - **Las apps de fábrica no se pueden quitar del todo en Android 17** sin root. Glaciar las desactiva: dejan de gastar y de
   verse, y se reactivan cuando quieras.
 - Android no permite que otra app vacíe la caché de *una* app concreta. Glaciar abre su ficha para que lo hagas tú.
+
+- **Cortar internet a una app dura hasta que se reinicia el móvil.** Glaciar lo repone cuando Shizuku vuelve a estar en marcha
+  y, mientras tanto, avisa.
 
 ## Instalación
 

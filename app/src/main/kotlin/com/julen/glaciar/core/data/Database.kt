@@ -13,7 +13,7 @@ import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** Qué se hizo. El nombre se guarda en la base de datos: no renombrar. */
-enum class HistoryKind { CACHE, MEMORY, FILES, TWEAKS, COMPILE, COOLING, UNINSTALL, DISABLE, ENABLE, RESTRICT, SKIPPED, DOZE, AUTOSTART, PHOTOS, LEFTOVERS, DATA, PERMISSION, STRESS, GAME, ARCHIVE, BROUGHT_BACK, VIDEOS }
+enum class HistoryKind { CACHE, MEMORY, FILES, TWEAKS, COMPILE, COOLING, UNINSTALL, DISABLE, ENABLE, RESTRICT, SKIPPED, DOZE, AUTOSTART, PHOTOS, LEFTOVERS, DATA, PERMISSION, STRESS, GAME, ARCHIVE, BROUGHT_BACK, VIDEOS, CUT, UNCUT, MUTED, UNMUTED, CHARGER }
 
 /** [bytes] y [count] son cantidades medidas después de actuar, nunca estimaciones. */
 @Entity(tableName = "history")
@@ -37,10 +37,13 @@ data class SavedSetting(val scope: String, val keyTable: String, val name: Strin
 @Dao
 interface GlaciarDao {
     @Insert suspend fun addHistory(entry: HistoryEntry)
-    @Query("SELECT * FROM history ORDER BY at DESC LIMIT 300") fun history(): Flow<List<HistoryEntry>>
+    /** Los cargadores tienen su propia lista: son medidas para comparar, no algo que se le haya hecho al móvil. */
+    @Query("SELECT * FROM history WHERE kind != 'CHARGER' ORDER BY at DESC LIMIT 300") fun history(): Flow<List<HistoryEntry>>
     @Query("SELECT COALESCE(SUM(bytes), 0) FROM history WHERE kind IN ('CACHE', 'FILES', 'UNINSTALL', 'LEFTOVERS', 'ARCHIVE')") fun freedStorage(): Flow<Long>
     @Query("SELECT * FROM history WHERE kind = 'STRESS' ORDER BY at DESC LIMIT 6") fun stressTests(): Flow<List<HistoryEntry>>
-    @Query("DELETE FROM history") suspend fun clearHistory()
+    @Query("SELECT * FROM history WHERE kind = 'CHARGER' ORDER BY bytes DESC LIMIT 50") fun chargers(): Flow<List<HistoryEntry>>
+    @Query("DELETE FROM history WHERE id = :id") suspend fun deleteHistory(id: Long)
+    @Query("DELETE FROM history WHERE kind != 'CHARGER'") suspend fun clearHistory()
 
     /** REPLACE: solo se guarda un valor distinto del que escribe Glaciar, así que el último es siempre del usuario. */
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveOriginal(setting: SavedSetting)

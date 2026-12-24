@@ -201,12 +201,16 @@ private fun entryText(e: HistoryEntry): String {
         HistoryKind.VIDEOS -> pluralStringResource(R.plurals.history_videos, e.count, e.count, bytes(e.bytes))
         HistoryKind.LEFTOVERS -> pluralStringResource(R.plurals.leftovers_result, e.count, e.count, bytes(e.bytes))
         HistoryKind.DATA -> stringResource(R.string.data_off_done, label)
+        HistoryKind.CUT -> stringResource(R.string.net_off_done, label)
+        HistoryKind.UNCUT -> stringResource(R.string.net_on_done, label)
+        HistoryKind.MUTED -> stringResource(R.string.mute_done, label)
+        HistoryKind.UNMUTED -> stringResource(R.string.unmute_done, label)
         HistoryKind.PERMISSION -> stringResource(R.string.permission_removed, label)
         HistoryKind.STRESS -> stringResource(R.string.stress_history, e.count)
         HistoryKind.GAME -> stringResource(R.string.game_history, label)
         HistoryKind.DOZE -> stringResource(R.string.doze_off_done, label)
         HistoryKind.AUTOSTART -> stringResource(R.string.autostart_off_done, label)
         HistoryKind.SKIPPED -> stringResource(if (e.count > 0) R.string.history_skipped_unread else R.string.history_skipped)
-        null -> label
+        HistoryKind.CHARGER, null -> label
     }
 }

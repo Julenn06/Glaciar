@@ -1,10 +1,9 @@
 # Próximos pasos
 
 1. Validar en el Xiaomi 17 Ultra lo que cambia cosas: modo frío, quitar autoarranque, perfiles de juego, prueba de
-   esfuerzo y comprimir un vídeo 4K y otro HDR. También la fluidez a 120 Hz. La lectura de datos ya está confirmada con la 0.5.0.
-2. 0.8.0, control: cortafuegos por app sin VPN, notificaciones por app, comparador de cargadores y tiempo de apertura.
-3. Pruebas instrumentadas del módulo `app` (hoy solo tiene pruebas el dominio).
-4. Medir en el móvil real si un perfil de arranque propio aporta algo. En el emulador, alternando versiones, no: 1106 ms
+   esfuerzo, comprimir un vídeo 4K y otro HDR, cortar internet y medir un cargador rápido. También la fluidez a 120 Hz. La lectura de datos ya está confirmada con la 0.5.0.
+2. Pruebas instrumentadas del módulo `app` (hoy solo tiene pruebas el dominio).
+3. Medir en el móvil real si un perfil de arranque propio aporta algo. En el emulador, alternando versiones, no: 1106 ms
    sin él y 1114 ms con él (medianas de 10 arranques). Por eso no se incluye.
 
 Descartado por decisión del usuario: widget de inicio y aviso por temperatura.

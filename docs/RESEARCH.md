@@ -37,3 +37,13 @@
 - `continue` o `return@key` dentro de un bucle con `key` en Compose genera código que D8 no puede leer («Could not parse code»).
 - Android lee el lugar de un vídeo del átomo `©xyz`, no de `loci` (el que escribe ffmpeg en MP4), y lo borra al leer si no se
   tiene `ACCESS_MEDIA_LOCATION` y se pide el archivo con `MediaStore.setRequireOriginal`.
+
+## Internet, notificaciones y apertura (0.8.0, verificado en Android 17)
+- `cmd connectivity set-chain3-enabled` y `set-package-networking-enabled` funcionan desde shell y alcanzan a la app en todos los
+  usuarios (uid 10162 y 1010162). `getPackagesForUid` con un uid de otro usuario lanza `SecurityException`. Con `true`
+  sobre una app que no estaba cortada dan error: manda lo que diga `dumpsys connectivity trafficcontroller`.
+- La regla va por uid, sobrevive a desinstalar la app y se pierde al reiniciar. Una app reinstalada recibe otro uid.
+- Shizuku 13.6.0 no despierta a una app cerrada al arrancar: hay que reponer los cortes desde un trabajo de WorkManager.
+- `UsageEvents` tipo 12 (`NOTIFICATION_INTERRUPTION`, sin publicar en el SDK) llega a cualquier app con acceso a datos de uso.
+- `am start-activity -S -W` a veces responde `LaunchState: WARM`: esa lectura no vale como apertura desde cero.
+- `reboot` desde adb pierde el registro de uso reciente: tras él, apps usadas salen como «sin uso registrado».

@@ -14,7 +14,9 @@ import com.julen.glaciar.domain.AppInfo
 import com.julen.glaciar.domain.AppMemory
 import com.julen.glaciar.domain.CpuInfoParser
 import com.julen.glaciar.domain.CpuUse
+import com.julen.glaciar.domain.Opening
 import com.julen.glaciar.domain.ProcMemoryParser
+import com.julen.glaciar.domain.StartupRules
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -99,6 +101,29 @@ class Cleaner(
         OpResult(true, "")
     }
 
+    /** Dos medidas a la vez se estorbarían, por ejemplo al salir de la pantalla y volver a entrar. */
+    private val opening = Mutex()
+
+    /**
+     * Tiempo de apertura desde cero. Null si no se ha podido medir.
+     * @param onRun cuántas aperturas van hechas.
+     */
+    suspend fun startup(app: AppInfo, onRun: (Int) -> Unit): Opening? = opening.withLock {
+        val times = ArrayList<Int>()
+        try {
+            for (i in 0..StartupRules.MAX_TRIES) {
+                val ms = StartupRules.coldMs(privileged.onPackage(Op.OPEN_COLD, app.packageName).detail)
+                if (i > 0 && ms != null) times += ms
+                onRun(times.size)
+                if (times.size == StartupRules.RUNS) break
+                delay(SETTLE_MS) // Lo que la app sigue haciendo tras abrirse estorbaría a la siguiente.
+            }
+        } finally {
+            withContext(NonCancellable) { privileged.onSystem(Op.COME_BACK) }
+        }
+        StartupRules.typical(times)
+    }
+
     /** Android no las compila porque aún no ha reunido perfil de uso: no se vuelven a ofrecer hasta reabrir la app. */
     @Volatile private var withoutProfile: Set<String> = emptySet()
 
@@ -126,4 +151,6 @@ class Cleaner(
 
     private suspend fun record(kind: HistoryKind, bytes: Long, count: Int, automatic: Boolean) =
         dao.addHistory(HistoryEntry(at = System.currentTimeMillis(), kind = kind.name, bytes = bytes, count = count, automatic = automatic))
+
+    private companion object { const val SETTLE_MS = 1_500L }
 }

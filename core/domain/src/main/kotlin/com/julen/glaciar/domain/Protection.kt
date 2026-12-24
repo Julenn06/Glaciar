@@ -26,7 +26,7 @@ object ProtectedPackages {
         "moe.shizuku.privileged.api",
         // Los mismos papeles con el nombre que tienen sin los servicios de Google o en HyperOS.
         "com.android.permissioncontroller", "com.android.packageinstaller", "com.miui.packageinstaller", "com.android.carrierconfig",
-        "com.android.emergency", "com.android.cellbroadcastreceiver", "com.google.android.cellbroadcastreceiver", "com.android.webview",
+        "com.android.emergency", "com.google.android.apps.safetyhub", "com.android.cellbroadcastreceiver", "com.google.android.cellbroadcastreceiver", "com.android.webview",
         "com.android.documentsui", "com.android.vpndialogs", "com.android.location.fused", "com.android.inputdevices",
     )
     private val PREFIXES = listOf(

@@ -8,6 +8,7 @@ import android.app.usage.StorageStatsManager
 import android.app.usage.UsageStats
 import android.app.usage.UsageStatsManager
 import android.content.ContentValues
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -238,6 +239,9 @@ class AppsRepository(
         val roles = activeRoles()
         return if (!roles.complete) "roles" else if (packageName in roles.packages) "role" else null
     }
+
+    /** Si Glaciar puede mostrar notificaciones. */
+    fun canNotify(): Boolean = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** Las demás apps con la misma identidad (paquete y nombre): Android aplica los permisos y el límite de datos a todas a la vez. */
     fun sharing(app: AppInfo): Map<String, String> = pm.getPackagesForUid(app.uid).orEmpty().filter { it != app.packageName }

@@ -52,3 +52,21 @@
 - **Vídeos con varios idiomas o subtítulos** no se ofrecen: al convertirlos se perderían.
 - **Lugar de grabación:** Android lo oculta sin `ACCESS_MEDIA_LOCATION`. Se pide solo al comprimir, se usa solo para copiarlo y, sin él, se avisa de que la copia no lo tendrá.
 - **Repaso de fotos:** nada va a la papelera hasta el resumen final. Lo descartado y no enviado vuelve a salir la próxima vez, y también las fotos antiguas que lleguen después de repasar un mes.
+
+## Internet, notificaciones y apertura (0.8.0)
+- **Cortar internet** usa la cadena «OEM_DENY_3» del núcleo con `cmd connectivity`. Alcanza a la app en todos los usuarios,
+  también a su copia de «apps duales», y la pantalla lo dice. Nunca se corta a una
+  app protegida, a una que cumpla un papel ni a otra que comparta identidad con ellas. Se da por hecho cuando el núcleo
+  (`dumpsys connectivity trafficcontroller`) lo confirma; si no, se deshace,
+  y la nota solo se borra cuando el núcleo confirma que no ha quedado cortada.
+- Lo elegido se apunta **antes** de cortar, con el uid. Al reponerlo tras un reinicio, una app reinstalada (otro uid) no se corta;
+  una archivada conserva el suyo y su corte.
+- Glaciar solo apaga la cadena si la encendió ella y no queda ninguna app instalada en la lista. Lo que haya cortado otra
+  herramienta no se toca. Si se desinstala Glaciar, los cortes desaparecen al reiniciar.
+- **Tras un reinicio** los cortes se pierden hasta que vuelve Shizuku. Una notificación lo dice y el sistema reintenta ocho veces
+  en unas dos horas. Si a Glaciar le falta el permiso de notificaciones o el autoarranque de HyperOS, la pantalla lo avisa y
+  ofrece darlo.
+- **Silenciar** quita `POST_NOTIFICATIONS` y marca la decisión como del usuario, igual que el interruptor de Android. Los papeles
+  imprescindibles (teléfono, mensajes, teclado, inicio) se ven pero no se silencian desde aquí. Lo que silencia Glaciar queda anotado para que siempre se pueda deshacer.
+- **Medir la apertura** cierra la app, así que antes se pide confirmación y se excluyen las protegidas y las que cumplen un
+  papel. El proceso privilegiado busca él mismo la pantalla de inicio y comprueba que sea de ese paquete.

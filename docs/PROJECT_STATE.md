@@ -1,11 +1,12 @@
 # Estado del proyecto
 
-**Fase:** versión pública 0.7.0. Funciona de principio a fin en emulador. En el Xiaomi 17 Ultra está comprobada la
+**Fase:** versión pública 0.8.0. Funciona de principio a fin en emulador. En el Xiaomi 17 Ultra está comprobada la
 lectura de datos de la 0.5.0, no los cambios que hace la app.
 
 ## Verificado (emulador Android 17, Shizuku 13.6.0, versión firmada con R8)
-- 96 pruebas de dominio sin fallos y lint sin avisos.
-- 0.6.0 y 0.7.0 revisadas por un agente independiente: 15 y 18 hallazgos, todos corregidos.
+- 107 pruebas de dominio sin fallos y lint sin avisos.
+- 0.6.0, 0.7.0 y 0.8.0 revisadas por un agente independiente: 15, 18 y 23 hallazgos. Corregidos todos menos uno,
+  aceptado: si Android no guarda el silencio como decisión del usuario, la app queda silenciada igual y puede volver a pedirlo.
 - Puesta a punto, cachés, memoria, archivos y duplicados: contrastados con `pm`, `appops`, `settings` y `ls`.
 - Actualizador: de la 0.1.0 publicada a la 0.1.1 desde la propia app, también tras descartar el aviso de Android.
 - Modo frío: 60 Hz y ahorro de batería, y restauración exacta (incluso `120.00001`) al apagarlo, al reabrir la app y con
@@ -22,6 +23,11 @@ lectura de datos de la 0.5.0, no los cambios que hace la app.
 - Comprimir vídeos: fecha, lugar, giro y audio conservados; reducción a 720p; parar, matar la app, batería baja y límite de
   tiempo de Android; vídeos con dos idiomas o subtítulos excluidos; con la copia en la papelera, su original no se envía.
 - Repaso de fotos: deslizar, deshacer, seguir otro día, envío a la papelera y foto antigua que llega a un mes ya repasado.
+- Cortar internet: Chrome pasa de cargar una web a `ERR_NAME_NOT_RESOLVED` y vuelve al devolvérselo. Tras un reinicio real
+  avisa y, al arrancar Shizuku sin abrir Glaciar, lo repone y quita el aviso. Al devolver la última app, la cadena se apaga.
+- Notificaciones: recuento contrastado con `dumpsys usagestats`; silenciar Firefox retira su aviso y su permiso.
+- Cargadores: medida completa, desenchufado a mitad, guardar y borrar, con la carga simulada del emulador.
+- Velocidad de apertura: Firefox, de 1,86 s a 0,93 s tras optimizarlo (medianas de 3 aperturas desde cero).
 - Prueba de esfuerzo completa, cortada, con batería a 45,5 °C y con calor grave simulados. Al salir no quedan hilos.
 
 ## Verificado en el Xiaomi 17 Ultra (informe de Compatibilidad de la 0.5.0, Android 17, OS4.0.4.0)
@@ -37,6 +43,10 @@ lectura de datos de la 0.5.0, no los cambios que hace la app.
   autoarranque surta efecto, que los juegos respeten su perfil y la prueba de esfuerzo con calor real.
 - Vídeos: 1080p y 4K en HEVC, y HDR. El codificador del emulador solo admite 512×512 en HEVC; la reducción se probó
   con H.264 en una compilación de prueba.
+- Cargadores con carga real, y si HyperOS usa la cadena «OEM_DENY_3» para algo suyo.
+- Autoarranque de la propia Glaciar en HyperOS y corte de una app archivada: el emulador no tiene ninguno de los dos.
+- Silenciar y recuperar una app del sistema sin icono, y que Shizuku caiga justo entre cortar y comprobar: solo por lectura.
+- Cargador que no cubre el consumo: la regla está probada, pero el emulador no mueve el contador de carga.
 - Recuperar una app archivada: el emulador no tiene cuenta de tienda. Se comprueba que la petición sale.
 - DNS cifrado contra servidores públicos: la red de pruebas bloquea el puerto 853. El cliente sí está probado contra un
   servidor TLS local, también con un certificado ajeno.

@@ -14,12 +14,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Style
@@ -53,8 +57,12 @@ enum class Tool(val group: ToolGroup, val icon: ImageVector, @StringRes val titl
     LEFTOVERS(ToolGroup.SPACE, Icons.Rounded.FolderOff, R.string.tool_leftovers, R.string.tool_leftovers_text),
     BATTERY(ToolGroup.ENERGY, Icons.Rounded.BatteryChargingFull, R.string.tool_battery, R.string.tool_battery_text),
     BACKGROUND(ToolGroup.ENERGY, Icons.Rounded.Bedtime, R.string.tool_background, R.string.tool_background_text),
+    CHARGERS(ToolGroup.ENERGY, Icons.Rounded.Bolt, R.string.tool_chargers, R.string.tool_chargers_text),
+    NOTICES(ToolGroup.CONTROL, Icons.Rounded.NotificationsActive, R.string.tool_notices, R.string.tool_notices_text),
+    FIREWALL(ToolGroup.CONTROL, Icons.Rounded.CloudOff, R.string.tool_firewall, R.string.tool_firewall_text),
     PRIVACY(ToolGroup.CONTROL, Icons.Rounded.PrivacyTip, R.string.tool_privacy, R.string.tool_privacy_text),
     NETWORK(ToolGroup.CONTROL, Icons.Rounded.NetworkCheck, R.string.tool_network, R.string.tool_network_text),
+    STARTUP(ToolGroup.POWER, Icons.Rounded.RocketLaunch, R.string.tool_startup, R.string.tool_startup_text),
     STRESS(ToolGroup.POWER, Icons.Rounded.Speed, R.string.tool_stress, R.string.tool_stress_text),
     GAMES(ToolGroup.POWER, Icons.Rounded.SportsEsports, R.string.tool_games, R.string.tool_games_text),
 }
@@ -98,6 +106,10 @@ fun ToolScreen(tool: Tool, container: AppContainer, onBack: () -> Unit) = when (
     Tool.LEFTOVERS -> LeftoversScreen(container, onBack)
     Tool.PRIVACY -> PrivacyScreen(container, onBack)
     Tool.NETWORK -> NetworkScreen(container, onBack)
+    Tool.FIREWALL -> FirewallScreen(container, onBack)
+    Tool.NOTICES -> NoticesScreen(container, onBack)
+    Tool.CHARGERS -> ChargersScreen(container, onBack)
+    Tool.STARTUP -> StartupScreen(container, onBack)
     Tool.STRESS -> StressScreen(container, onBack)
     Tool.GAMES -> GamesScreen(container, onBack)
     Tool.BACKGROUND -> BackgroundScreen(container, onBack)

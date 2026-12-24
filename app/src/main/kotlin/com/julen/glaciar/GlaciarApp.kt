@@ -24,8 +24,10 @@ import com.julen.glaciar.core.system.Cleaner
 import com.julen.glaciar.core.system.CoolingController
 import com.julen.glaciar.core.system.DeviceMonitor
 import com.julen.glaciar.core.system.FilesRepository
+import com.julen.glaciar.core.system.FirewallRepository
 import com.julen.glaciar.core.system.GamesRepository
 import com.julen.glaciar.core.system.NetworkRepository
+import com.julen.glaciar.core.system.NoticesRepository
 import com.julen.glaciar.core.system.Optimizer
 import com.julen.glaciar.core.system.PersistentDnsMemory
 import com.julen.glaciar.core.system.PhotosRepository
@@ -76,6 +78,8 @@ class AppContainer(val context: Context) {
     val compressor by lazy { VideoCompressor(context, videos, monitor) }
     val storage by lazy { StorageRepository(context, privileged, dao, io) }
     val network by lazy { NetworkRepository(context, privileged, apps, dao, io) }
+    val firewall by lazy { FirewallRepository(context, privileged, apps, preferences, dao, io) }
+    val notices by lazy { NoticesRepository(context, privileged, apps, dao, preferences, io) }
     val privacy by lazy { PrivacyRepository(context, privileged, apps, dao, io) }
     val games by lazy { GamesRepository(context, privileged, apps, dao, io) }
     val stress by lazy { StressTest(monitor, dao) }
@@ -110,6 +114,7 @@ class GlaciarApp : Application() {
                     // Por separado: que falle uno no puede dejar el otro sin intentar, ni que no se reintente al reconectar.
                     attempt("modo frío") { container.cooling.recover() }
                     attempt("DNS") { container.tweaks.recover() }
+                    attempt("cortafuegos") { container.firewall.restore() }
                 }
         }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

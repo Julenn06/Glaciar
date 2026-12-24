@@ -20,11 +20,14 @@ import kotlinx.coroutines.withContext
 data class BatteryLive(
     val level: Int,
     val charging: Boolean,
+    val wireless: Boolean,
     val watts: Float?,
     val voltage: Float?,
     val temperature: Float?,
     val capacityMah: Int?,
     val cycles: Int?,
+    /** Carga que hay ahora, en µAh, según el contador del móvil. */
+    val counterUah: Long?,
     /** Lo que falta para llenarse o agotarse, según Android. */
     val remainingMs: Long?,
 )
@@ -55,11 +58,13 @@ class BatteryRepository(
         BatteryLive(
             level = level,
             charging = charging,
+            wireless = extra(BatteryManager.EXTRA_PLUGGED) == BatteryManager.BATTERY_PLUGGED_WIRELESS,
             watts = unit?.let { if (current != null && millivolts != null) BatteryHealth.watts(current, it, millivolts) else null },
             voltage = millivolts?.let { it / 1000f },
             temperature = extra(BatteryManager.EXTRA_TEMPERATURE)?.let { it / 10f },
             capacityMah = counter?.let { BatteryHealth.capacityMah(it, level) },
             cycles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) extra(BatteryManager.EXTRA_CYCLE_COUNT)?.takeIf { it > 0 } else null,
+            counterUah = counter,
             remainingMs = runCatching { if (charging) battery.computeChargeTimeRemaining() else power.batteryDischargePrediction?.toMillis() }.getOrNull()?.takeIf { it > 0 },
         )
     }

@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -120,20 +121,21 @@ fun GlassSheet(onClose: () -> Unit, content: @Composable ColumnScope.(close: (th
     }
 }
 
+/** Campo de una línea. Con [words] es para escribir un nombre y no para buscar: mayúsculas y corrector normales. */
 @Composable
-fun SearchField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+fun SearchField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.Rounded.Search, words: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
     BasicTextField(
         value, onChange, modifier.fillMaxWidth().semantics { contentDescription = hint }, singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface), cursorBrush = SolidColor(scheme.primary),
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions { keyboard?.hide() },
+        keyboardOptions = KeyboardOptions(if (words) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, autoCorrectEnabled = words, imeAction = if (words) ImeAction.Done else ImeAction.Search), keyboardActions = KeyboardActions { keyboard?.hide() },
     ) { field ->
         Row(
             Modifier.heightIn(min = 52.dp).clip(Capsule()).background(glassTint(0.72f)).border(1.dp, glassRim(), Capsule()).padding(start = 18.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Rounded.Search, null, Modifier.size(20.dp), tint = scheme.onSurfaceVariant)
+            Icon(icon, null, Modifier.size(20.dp), tint = scheme.onSurfaceVariant)
             Box(Modifier.weight(1f)) {
                 if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant, maxLines = 1)
                 field()

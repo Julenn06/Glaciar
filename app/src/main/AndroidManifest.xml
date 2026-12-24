@@ -20,6 +20,7 @@
     <!-- Sin esto Android borra el lugar de lo que se lee, y la copia de un vídeo lo perdería. -->
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".GlaciarApp"
@@ -80,6 +81,13 @@
         <receiver android:name=".core.system.UpdatedReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Repone los cortes de internet, que Android olvida al reiniciar. Aviso protegido: solo lo envía el sistema. -->
+        <receiver android:name=".core.system.BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
 
